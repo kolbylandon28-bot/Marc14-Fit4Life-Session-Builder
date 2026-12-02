@@ -58,7 +58,12 @@ function buildSession(spec, seed) {
     let raw = blockRx(mainRx, b.key, spec.goal, spec.age);
     if (b.key === "finisher") raw = finisherRx(b.kind, mainRx, spec.goal);
     if (b.key === "conditioning" && ["mixed","performance","recovery"].includes(resolvedTrainingRoute(spec))) raw = mixedConditioningPrescription(spec,optionArchitecture);
-    b.rx = { ...raw, rest: scaleRest(raw.rest, tp.restScale) };
+    /* blockRx hands mainRx.rest straight back for "strength" and for its default case, and
+       that value was already scaled above. Scaling it twice put a 1 min rest on a heavy
+       barbell squat at 30 minutes, and left the trainer's card saying 2 min while the
+       client's own row said 1. */
+    const alreadyScaled = raw.rest === mainRx.rest;
+    b.rx = { ...raw, rest: alreadyScaled ? raw.rest : scaleRest(raw.rest, tp.restScale) };
     // clone so we never mutate the shared LIBRARY objects
     b.items = b.items.map((ex) => Object.assign({}, ex, { rx:ex.warmupRx ? { ...ex.warmupRx } : { ...b.rx } }));
   });

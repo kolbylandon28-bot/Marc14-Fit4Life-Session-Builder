@@ -406,8 +406,17 @@ function receiptEvidenceFor(profile,type,periodStart,seed) {
   const completionMap = {all:100,most:80,some:50,stopped:20}, averageCompletion = reviews.length ? Math.round(reviews.reduce((sum,item) => sum + (completionMap[item.completion] || 0),0) / reviews.length) : null;
   const improved = [], needsWork = [], nextChanges = [];
   if (assignments.length) improved.push("Completed " + assignments.length + " reviewed workout" + (assignments.length === 1 ? "" : "s") + (averageCompletion == null ? "." : " with " + averageCompletion + "% average planned completion."));
-  const positiveTrend = analysis.exercises.filter((item) => Number.isFinite(item.trend) && item.trend > 0).sort((a,b) => b.trend - a.trend)[0];
-  if (positiveTrend) improved.push(positiveTrend.label + " estimated strength improved " + positiveTrend.trend.toFixed(1) + "% across comparable sessions.");
+  /* Used to filter to POSITIVE trends, sort descending and print [0] to one decimal - the
+     single best of a noisy set, with every decline invisible and a decimal place the data
+     cannot support. Report the middle of what was actually measured, and only once there is
+     enough of it to mean anything. */
+  const trendValues = analysis.exercises.map((item) => item.trend).filter(Number.isFinite).sort((a,b) => a - b);
+  const medianTrend = trendValues.length ? trendValues[Math.floor(trendValues.length / 2)] : null;
+  if (trendValues.length >= 3 && medianTrend > 0) {
+    improved.push("Estimated strength is up around " + Math.round(medianTrend) + "% across " + trendValues.length + " tracked movements.");
+  } else if (trendValues.length >= 3 && medianTrend != null && medianTrend >= -2) {
+    improved.push("Estimated strength is holding steady across " + trendValues.length + " tracked movements.");
+  }
   const prs = [...new Set(assignments.flatMap((item) => item.clientReview && item.clientReview.personalRecords || []))];
   if (prs.length) improved.push("Personal best recorded: " + prs.slice(0,2).join(" · ") + ".");
   if (goal.percent != null && goal.current != null) improved.push("The current goal measure is " + goalValueLabel(goal.current,goal.contract.unit) + " — " + goal.percent + "% of the measured path from baseline to target.");

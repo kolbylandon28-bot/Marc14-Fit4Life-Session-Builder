@@ -110,7 +110,14 @@ t("the question is asked when assigning",     /askForChoice\("Who is running thi
 t("three states, not two",                    ["With a trainer", "Floor hours", "On their own"].every((s) => app.includes(s)), true);
 t("it defaults to with a trainer",            /selected: soloAtBuild \? "solo" : "trainer"/.test(app), true);
 t("and rides on the assignment",              /supervision, session \}/.test(app), true);
-t("an older assignment reads as trainer-led", /value === "solo" \|\| value === "floor" \|\| value === "trainer" \? value : "trainer"/.test(app), true);
+/* Used to read an unknown supervision as trainer-led. That was failing OPEN on a safety
+   control: the in-session pain stop is `supervision !== "trainer"`, so every assignment that
+   never carried the field - which was every PROGRAMME assignment, since only the one-off path
+   above asks the question - could not raise a hold. soloTrainingDays() places programmed days
+   only where no trainer is booked, so the one case it silently excused was the one case the
+   hold exists for. Unknown now means solo. */
+t("an unknown supervision reads as solo, not trainer-led", /value === "solo" \|\| value === "floor" \|\| value === "trainer" \? value : "solo"/.test(app), true);
+t("programme assignments carry it so they never rely on that fallback", /supervision:"solo",session:workout\}/.test(fs.readFileSync(R + "js/engine/multiweek-programs.js", "utf8")), true);
 
 console.log("\n--- a hold exists because nobody was there ---");
 // Trainer present: they already answered, out loud, before this got typed. It is still logged

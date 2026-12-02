@@ -23,7 +23,14 @@ function intakeDerivedLimitations(intakeValue) {
   add("wrist",[/\bwrists?\b/]); add("hip",[/\bhips?\b/]); add("elbow",[/\belbows?\b/]); add("ankle",[/\bankles?\b/]);
   add("neck",[/\bneck\b/]); add("foot",[/\bfeet\b/,/\bfoot\b/,/\btoes?\b/]); add("handgrip",[/\bhands?\b/,/\bgrip\b/]);
   add("thoracic",[/\bupper\s+back\b/,/\bribs?\b/,/\bthoracic\b/]); add("abdominal",[/\babdominal\b/,/\babdomen\b/,/\bhernia\b/]);
-  add("pregnancy",[/\bpregnan(?:t|cy)\b/]); add("postpartum",[/\bpost[ -]?partum\b/]);
+  /* A complete pregnancy filter exists in the engine and used to fire only on the literal
+     word. "Expecting", "20 weeks", "due in March" and "first trimester" all reached the
+     generator unfiltered. These are the phrasings clients actually write. */
+  add("pregnancy",[/\bpregnan(?:t|cy)\b/,/\bexpecting\b/,/\b(?:first|second|third|1st|2nd|3rd)\s+trimester\b/,
+    /\btrimester\b/,/\b\d{1,2}\s*weeks?\s+(?:along|pregnant|gone)\b/,/\bdue\s+(?:date|in|on)\b/,
+    /\bhaving\s+a\s+baby\b/,/\bgestation(?:al)?\b/,/\bantenatal\b/,/\bprenatal\b/,/\bbaby\s+on\s+the\s+way\b/]);
+  add("postpartum",[/\bpost[ -]?partum\b/,/\bpost[ -]?natal\b/,/\bgave\s+birth\b/,/\bhad\s+(?:my|a)\s+baby\b/,
+    /\b(?:c[ -]?section|caesarean|cesarean)\b/,/\bweeks?\s+post[ -]?partum\b/,/\bnursing\b/,/\bbreastfeeding\b/]);
   if (intake.health && intake.health.dizzy === "yes") limitations.push("balance");
   if (/(?:avoid|limit|restrict|cannot|can't|pain(?:ful)?\s+with)\b[^.]{0,35}\boverhead\b/i.test(text)) limitations.push("nooverhead");
   if (/(?:avoid|limit|restrict|cannot|can't|pain(?:ful)?\s+with)\b[^.]{0,35}\b(?:hinge|hinging|deadlift)\b/i.test(text)) limitations.push("nohinge");
@@ -838,7 +845,7 @@ function profileGuidance(profile) {
   if (!review) return "Profile saved. Goals, limitations, and equipment will be ready next time.";
   if (review.pain && review.pain !== "none") return "Last workout reported " + (review.injuryArea ? INJURY_LABELS[review.injuryArea].toLowerCase() : "pain") + ". It is now filtered from future sessions; reassess before loading it again.";
   if (review.difficulty >= 9 || review.completion === "stopped") return "The last workout was too demanding. Start the next session with less load or volume.";
-  if (review.difficulty <= 6 && review.completion === "all" && review.energy >= 3) return "The last workout was completed comfortably. A small rep or load increase may be appropriate.";
+  if (review.difficulty != null && review.difficulty <= 6 && review.completion === "all" && review.energy >= 3) return "The last workout was completed comfortably. A small rep or load increase may be appropriate.";
   return "The last workout was manageable. Repeat clean loads and progress only where form stayed strong.";
 }
 function saveProfileFromTarget(target) {
@@ -1734,13 +1741,23 @@ function syncReviewPainLevel() {
   if (byId("reviewMovementChanged").value === "yes" && painLevelInfo(byId("reviewPain").value).rank < PAIN_LEVELS.orange.rank) byId("reviewPain").value = "changed";
   updateReviewPainFields();
 }
+/* A blank scored field is UNKNOWN, not zero. Number("") is 0, and 0 on reviewRir reads as
+   "trained to failure" - the opposite of an unanswered question. */
+function scoredFieldValue(id) {
+  const node = byId(id), raw = node ? String(node.value) : "";
+  if (raw.trim() === "") return null;
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : null;
+}
 function openWorkoutReview() {
   const sessions = reviewSessions();
   if (!sessions.length) { showToast("Build a workout before adding a review"); return; }
   const select = byId("reviewClient"); select.innerHTML = "";
   sessions.forEach((item) => { const option = document.createElement("option"); option.value = item.key; option.textContent = item.label + " · " + item.session.goalLabel; select.appendChild(option); });
-  byId("reviewDifficulty").value = "7"; byId("reviewCompletion").value = "all"; byId("reviewEnergy").value = "3";
-  byId("reviewRir").value = "2"; byId("reviewForm").value = "strong"; byId("reviewRange").value = "full"; byId("reviewTimeFit").value = "yes";
+  /* The three scored fields open blank. Pre-answering them made an untouched review
+     indistinguishable from a real one, and "2 reps left" is a training decision. */
+  byId("reviewDifficulty").value = ""; byId("reviewCompletion").value = "all"; byId("reviewEnergy").value = "";
+  byId("reviewRir").value = ""; byId("reviewForm").value = "strong"; byId("reviewRange").value = "full"; byId("reviewTimeFit").value = "yes";
   byId("reviewPain").value = "none";
   fillSelectOptions(byId("reviewInjuryArea"),painLocationOptions(true),"");
   byId("reviewMovementChanged").value = "no"; byId("reviewPainScore").value = ""; byId("reviewPainExercise").value = ""; byId("reviewInjuryDetails").value = ""; byId("reviewNotes").value = "";
@@ -1770,7 +1787,7 @@ function completeAssignmentFromReview(session, review) {
 function recommendedCoachAction(review) {
   if (!review) return "repeat";
   if (["changed","stopped"].includes(review.pain)) return "pain_swap";
-  if (Number(review.difficulty) >= 9 || review.completion === "stopped" || Number(review.energy) <= 2) return "reduce";
+  if (Number(review.difficulty) >= 9 || review.completion === "stopped" || (review.energy != null && Number(review.energy) <= 2)) return "reduce";
   if (review.pain === "none" && review.completion === "all" && review.formQuality === "strong" && review.rangeOfMotion === "full" && Number(review.rir) >= 3 && Number(review.difficulty) <= 7 && Number(review.energy) >= 3) return "progress";
   return "repeat";
 }
@@ -1790,7 +1807,7 @@ function openCoachAdjustment(profileId) {
   const review = assignment.clientReview || {}, sets = assignmentProgressStats(assignment);
   const formal = formalReviewStatus(profile);
   byId("coachAdjustmentProfileId").value = profile.id; byId("coachAdjustmentTitle").textContent = "Review " + profile.name;
-  byId("coachAdjustmentSummary").textContent = (review.completion ? "Client completed: " + review.completion + " · difficulty " + review.difficulty + "/10 · energy " + review.energy + "/5" : "The client has not submitted a finish review yet.") + (review.pain && review.pain !== "none" ? " · pain: " + (review.injuryArea ? INJURY_LABELS[review.injuryArea] : review.pain) : " · no pain reported") + " · " + sets.logged + " of " + sets.planned + " planned efforts logged" + (review.notes ? " · “" + review.notes + "”" : "");
+  byId("coachAdjustmentSummary").textContent = (review.completion ? "Client completed: " + review.completion + " · difficulty " + (review.difficulty == null ? "—" : review.difficulty) + "/10 · energy " + review.energy + "/5" : "The client has not submitted a finish review yet.") + (review.pain && review.pain !== "none" ? " · pain: " + (review.injuryArea ? INJURY_LABELS[review.injuryArea] : review.pain) : " · no pain reported") + " · " + sets.logged + " of " + sets.planned + " planned efforts logged" + (review.notes ? " · “" + review.notes + "”" : "");
   byId("coachAdjustmentAction").value = recommendedCoachAction(review); byId("coachAdjustmentNote").value = assignment.coachNote || "";
   byId("coachFormalReviewComplete").checked = false; byId("coachFormalDecision").value = "continue"; byId("coachFormalNote").value = ""; byId("formalReviewBox").open = formal.due; byId("formalReviewSummary").textContent = formal.due ? "Four-week formal review · due now" : "Four-week formal review · " + formal.count + "/4 workouts";
   byId("coachAdjustmentModal").classList.add("open"); return assignment;
@@ -1839,9 +1856,9 @@ function saveWorkoutReview(openAnalysis) {
   if (painValue !== "none" && !injuryArea) { showToast("Choose the body area so the safety filter and trainer know what to review"); byId("reviewInjuryArea").focus(); return null; }
   if (painRequiresSafetyHold(painLevel,movementChanged) && injuryDetails.length < 5) { showToast("Briefly describe which movement caused the pain and what changed"); byId("reviewInjuryDetails").focus(); return null; }
   const review = {
-    difficulty: Number(byId("reviewDifficulty").value), completion: byId("reviewCompletion").value,
-    energy: Number(byId("reviewEnergy").value), pain: legacyPainValue(painLevel,movementChanged), painLevel, movementChanged, painScore:rawPainScore === "" ? null : Math.max(0,Math.min(10,Number(rawPainScore))), painExercise,
-    rir:Number(byId("reviewRir").value), formQuality:byId("reviewForm").value, rangeOfMotion:byId("reviewRange").value, timeFit:byId("reviewTimeFit").value,
+    difficulty: scoredFieldValue("reviewDifficulty"), completion: byId("reviewCompletion").value,
+    energy: scoredFieldValue("reviewEnergy"), pain: legacyPainValue(painLevel,movementChanged), painLevel, movementChanged, painScore:rawPainScore === "" ? null : Math.max(0,Math.min(10,Number(rawPainScore))), painExercise,
+    rir:scoredFieldValue("reviewRir"), formQuality:byId("reviewForm").value, rangeOfMotion:byId("reviewRange").value, timeFit:byId("reviewTimeFit").value,
     injuryArea, injuryDetails, notes: byId("reviewNotes").value.trim(), liked:byId("reviewLiked").value.trim(), disliked:byId("reviewDisliked").value.trim(), questions:byId("reviewQuestions").value.trim(),
     goals: [...(session.spec.goals || [session.spec.goal]).filter(Boolean)], duration: session.spec.minutes,
     prescribedExercises: session.blocks.reduce((sum, block) => sum + block.items.length, 0), loggedSets: sets.length,
@@ -1851,7 +1868,7 @@ function saveWorkoutReview(openAnalysis) {
   const injuryText = review.pain !== "none" ? " · " + (review.injuryArea ? INJURY_LABELS[review.injuryArea] : "Pain reported") : " · No pain reported";
   const savedReview = addProgressEntry({
     type: "workout", client: session.spec.client || chosen.label, sessionId: session.sessionId,
-    label: session.goalLabel + " workout review", value: sets.length + " logged sets · difficulty " + review.difficulty + "/10",
+    label: session.goalLabel + " workout review", value: sets.length + " logged sets · difficulty " + (review.difficulty == null ? "—" : review.difficulty) + "/10",
     note: (review.completion === "all" ? "Completed" : "Completion: " + review.completion) + injuryText + (review.notes ? " · " + review.notes : ""), data: review,
   });
   if (!savedReview) return null;

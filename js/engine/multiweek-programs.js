@@ -150,8 +150,11 @@ function loadProgramProfile() {
 }
 function programSplit(days) {
   const splits = {
-    1: [{ name: "Full body", muscles: [] }],
-    2: [{ name: "Full body A", muscles: [] }, { name: "Full body B", muscles: [] }],
+    /* Empty targets made balanceScore return 0 for every candidate, so nothing steered the
+       selection and a "Full body" day could finish with no chest, back or arms at all. */
+    1: [{ name: "Full body", muscles: ["chest", "back", "shoulders", "quads", "glutes", "hamstrings"] }],
+    2: [{ name: "Full body A", muscles: ["chest", "back", "quads", "glutes", "shoulders"] },
+        { name: "Full body B", muscles: ["back", "chest", "hamstrings", "glutes", "arms"] }],
     3: [{ name: "Push", muscles: ["chest", "shoulders", "arms"] }, { name: "Pull", muscles: ["back", "arms"] }, { name: "Legs", muscles: ["quads", "glutes", "hamstrings", "calves"] }],
     4: [{ name: "Upper push", muscles: ["chest", "shoulders", "arms"] }, { name: "Lower · squat", muscles: ["quads", "glutes"] }, { name: "Upper pull", muscles: ["back", "arms"] }, { name: "Lower · hinge", muscles: ["hamstrings", "glutes"] }],
     5: [{ name: "Push", muscles: ["chest", "shoulders", "arms"] }, { name: "Pull", muscles: ["back", "arms"] }, { name: "Legs", muscles: ["quads", "glutes", "hamstrings", "calves"] }, { name: "Upper", muscles: ["chest", "back", "shoulders"] }, { name: "Posterior", muscles: ["hamstrings", "glutes", "back"] }],
@@ -1157,7 +1160,10 @@ function assignProgramWeeks(program,weekNumbers) {
     assignSessionIds(workout);
     workout.data.spec = { ...(workout.data.spec || {}),client:profile.name,profileId:profile.id };
     const weekday = trainingDays[dayIndex % trainingDays.length], scheduledDate = scheduledDateForProgram(scheduleBase,week.number,weekday);
-    const assignment = {id:existingIndex >= 0 ? assignments[existingIndex].id : "assignment-" + Date.now() + "-" + week.number + "-" + (dayIndex + 1) + "-" + Math.random().toString(16).slice(2),profileId:profile.id,client:profile.name,assignedAt:new Date().toISOString(),scheduledDate,scheduledWeekday:weekday,status:"assigned",programId:program.id,programWeek:week.number,programDay:dayIndex + 1,programDayName:day.name,phaseName:week.phase && week.phase.name || "",session:workout};
+    const assignment = {id:existingIndex >= 0 ? assignments[existingIndex].id : "assignment-" + Date.now() + "-" + week.number + "-" + (dayIndex + 1) + "-" + Math.random().toString(16).slice(2),profileId:profile.id,client:profile.name,assignedAt:new Date().toISOString(),scheduledDate,scheduledWeekday:weekday,status:"assigned",programId:program.id,programWeek:week.number,programDay:dayIndex + 1,programDayName:day.name,phaseName:week.phase && week.phase.name || "",
+      /* Programme days land only on days the client is NOT booked with a trainer
+         (soloTrainingDays), so nobody is there to answer a pain report. */
+      supervision:"solo",session:workout};
     if (existingIndex >= 0) assignments[existingIndex] = assignment; else assignments.push(assignment);
     registered.push(assignment);
   }));

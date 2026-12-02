@@ -333,10 +333,12 @@ function goalStructureForSpec(spec) {
     const mixed = {
       strength:["warmup","power_opt","main_lift","accessory","conditioning"],
       hypertrophy:["warmup","main_lift","accessory","iso","conditioning"],
-      fatloss:["warmup","main_lift","circuit","conditioning","conditioning"],
+      /* Two conditioning tokens produced two conditioning ITEMS, and session-builders stamps
+         the same block rx on each - so the whole cardio dose was prescribed twice. */
+      fatloss:["warmup","main_lift","circuit","circuit","conditioning"],
       general:["warmup","main_lift","accessory","conditioning","mobility"],
       athletic:["warmup","plyo","power_opt","main_lift","conditioning"],
-      conditioning:["warmup","circuit","conditioning","conditioning"],
+      conditioning:["warmup","circuit","conditioning","core"],
       recovery:["warmup","light_strength","conditioning","mobility"],
     };
     return mixed[goal] || GOALS[goal].structure;

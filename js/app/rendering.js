@@ -425,14 +425,31 @@ function moveBlock(session, from, to, sessionRef, partnerKey) {
 function plannedRepTarget(rx) {
   const match = String(rx && rx.reps || "").match(/\d+/); return match ? Number(match[0]) : null;
 }
+/* Top of the range. "8-12" done as 12 is compliance, not a four-rep overshoot. */
+function plannedRepCeiling(rx) {
+  const all = String(rx && rx.reps || "").match(/\d+/g); return all ? Number(all[all.length - 1]) : null;
+}
 function recommendedLoadFor(client, exercise, rx) {
   const entries = loadProgress().filter((item) => item.type === "set" && clientMatches(item.client,client) && item.label === exercise.name && item.data && Number(item.data.load) > 0 && ["lb","kg"].includes(item.data.unit));
   if (!entries.length) return { load:null,unit:"lb",label:"Establish a baseline",note:"No load history yet. Start with a form-first weight that leaves the prescribed reps in reserve; the next workout will use it for a recommendation." };
-  const last = entries[0].data, targetReps = plannedRepTarget(rx), completedReps = Number(last.reps);
-  let load = Number(last.load);
-  if (targetReps && completedReps) load = load * (1 + completedReps / 30) / (1 + targetReps / 30);
-  if (Number(last.rpe) <= 7) load *= 1.025;
-  else if (Number(last.rpe) >= 9) load *= .975;
+  const last = entries[0].data, completedReps = Number(last.reps);
+  const repFloor = plannedRepTarget(rx), repCeiling = plannedRepCeiling(rx);
+  const startLoad = Number(last.load);
+  let load = startLoad;
+  /* Blank effort is null, and Number(null) is 0, which used to read as "easy" and add 2.5%
+     every session - 100lb to 210lb in six sessions on perfect compliance. */
+  const loggedRpe = last.rpe == null || last.rpe === "" ? null : Number(last.rpe);
+  const ratedRpe = loggedRpe != null && Number.isFinite(loggedRpe) && loggedRpe >= 1 && loggedRpe <= 10 ? loggedRpe : null;
+  /* Double progression against the RANGE, not a point: inside it the load holds and the reps
+     climb. Taking weight off is safe without knowing effort. Putting it on is not. */
+  if (repFloor && completedReps) {
+    if (completedReps < repFloor) load *= 0.95;
+    else if (completedReps >= (repCeiling || repFloor) && ratedRpe != null) load *= 1.025;
+  }
+  if (ratedRpe != null && ratedRpe <= 7) load *= 1.025;
+  else if (ratedRpe != null && ratedRpe >= 9) load *= .95;
+  /* Nothing learned from one set justifies more than a 10% move either way. */
+  if (startLoad > 0) load = Math.max(startLoad * 0.9, Math.min(startLoad * 1.1, load));
   const step = last.unit === "kg" ? 2.5 : load <= 50 ? 2.5 : 5;
   load = Math.max(step,Math.round(load / step) * step);
   const profile = loadProfiles().find((item) => clientMatches(item.name,client)), baselineVerified = Boolean(last.calibration && profile && baselineCanTailor(profile));

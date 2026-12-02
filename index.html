@@ -26,11 +26,11 @@
 <meta property="og:url" content="https://app.ofourmaking.com/">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="manifest" href="manifest.webmanifest?v=20261116-v182-equipment-gate-r1">
+<link rel="manifest" href="manifest.webmanifest?v=20261201-v185-release1c">
 <link rel="icon" href="fit4life-icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="fit4life-icon.svg">
 <title>Training Portal — Session Builder</title>
-<link rel="stylesheet" href="styles.css?v=20261116-v182-equipment-gate-r1">
+<link rel="stylesheet" href="styles.css?v=20261201-v185-release1c">
 <style>
 .branch-switcher{position:relative;flex:0 0 auto}
 .branch-switcher-btn{display:inline-flex;align-items:center;gap:7px;max-width:210px;border:1px solid var(--line);background:var(--slate-2);color:var(--text-dim);border-radius:7px;padding:8px 10px;font:700 11px var(--display);letter-spacing:.06em;text-transform:uppercase;cursor:pointer;transition:border-color .16s ease,color .16s ease}
@@ -1285,7 +1285,7 @@
       <div class="review-section-head"><div><h3>60-second check</h3><p>Difficulty, pain, and questions are the only answers needed right now.</p></div></div>
       <div class="review-grid">
         <div class="compact-field full"><label for="reviewClient">Client / workout</label><select id="reviewClient"></select></div>
-        <div class="compact-field"><label for="reviewDifficulty">Overall difficulty</label><select id="reviewDifficulty"><option value="4">4 · Easy</option><option value="5">5 · Comfortable</option><option value="6">6 · Moderate</option><option value="7" selected>7 · Challenging</option><option value="8">8 · Hard</option><option value="9">9 · Very hard</option><option value="10">10 · Maximum</option></select></div>
+        <div class="compact-field"><label for="reviewDifficulty">Overall difficulty</label><select id="reviewDifficulty"><option value="" selected>Not answered</option><option value="4">4 · Easy</option><option value="5">5 · Comfortable</option><option value="6">6 · Moderate</option><option value="7">7 · Challenging</option><option value="8">8 · Hard</option><option value="9">9 · Very hard</option><option value="10">10 · Maximum</option></select></div>
         <div class="compact-field"><label for="reviewPain">Pain or injury?</label><select id="reviewPain" onchange="updateReviewPainFields()"><option value="none">Green · No pain</option><option value="mild">Yellow · Mild awareness; movement normal</option><option value="changed">Orange · Changed technique, range, or balance</option><option value="stopped">Red · Severe, sharp, or worsening</option></select></div>
         <div class="compact-field review-safety" id="reviewInjuryAreaField" hidden><label for="reviewInjuryArea">Body area</label><select id="reviewInjuryArea"></select></div>
         <div class="compact-field review-safety" id="reviewMovementChangedField" hidden><label for="reviewMovementChanged">Did it change movement?</label><select id="reviewMovementChanged" onchange="syncReviewPainLevel()"><option value="no">No</option><option value="yes">Yes — technique, range, or balance changed</option></select></div>
@@ -1300,9 +1300,9 @@
       <summary>Add completion, effort, and exercise details (optional)</summary>
       <div class="review-grid">
         <div class="compact-field"><label for="reviewCompletion">Workout completed</label><select id="reviewCompletion"><option value="all">Everything</option><option value="most">Most of it</option><option value="some">About half</option><option value="stopped">Stopped early</option></select></div>
-        <div class="compact-field"><label for="reviewEnergy">Energy afterward</label><select id="reviewEnergy"><option value="1">1 · Exhausted</option><option value="2">2 · Very tired</option><option value="3" selected>3 · Okay</option><option value="4">4 · Good</option><option value="5">5 · Energized</option></select></div>
+        <div class="compact-field"><label for="reviewEnergy">Energy afterward</label><select id="reviewEnergy"><option value="" selected>Not answered</option><option value="1">1 · Exhausted</option><option value="2">2 · Very tired</option><option value="3">3 · Okay</option><option value="4">4 · Good</option><option value="5">5 · Energized</option></select></div>
         <div class="compact-field"><label for="reviewTimeFit">Fit the planned time?</label><select id="reviewTimeFit"><option value="yes">Yes</option><option value="short">Finished early</option><option value="long">Ran over time</option><option value="unfinished">Could not finish in time</option></select></div>
-        <div class="compact-field"><label for="reviewRir">Reps left on hardest set</label><select id="reviewRir"><option value="0">0 · None</option><option value="1">1 rep</option><option value="2" selected>2 reps</option><option value="3">3 reps</option><option value="4">4+ reps</option></select></div>
+        <div class="compact-field"><label for="reviewRir">Reps left on hardest set</label><select id="reviewRir"><option value="" selected>Not answered</option><option value="0">0 · None</option><option value="1">1 rep</option><option value="2">2 reps</option><option value="3">3 reps</option><option value="4">4+ reps</option></select></div>
         <div class="compact-field"><label for="reviewForm">Form quality</label><select id="reviewForm"><option value="strong">Strong and consistent</option><option value="mixed">Mixed / some breakdown</option><option value="poor">Poor / needed help</option></select></div>
         <div class="compact-field"><label for="reviewRange">Pain-free range of motion</label><select id="reviewRange"><option value="full">Full planned range</option><option value="limited">Had to shorten range</option><option value="stopped">Could not continue safely</option></select></div>
         <div class="compact-field full"><label for="reviewNotes">Workout notes</label><textarea id="reviewNotes" placeholder="What went well or should change next time?"></textarea></div>
@@ -1389,35 +1389,35 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.9"></script>
-<script src="cloud-sync.js?v=20261116-v182-equipment-gate-r1"></script>
-<script src="js/engine/exercise-library.js?v=20261116-v182-equipment-gate-r1"></script>
-<script src="js/engine/session-engine.js?v=20261116-v182-equipment-gate-r1"></script>
-<script src="js/engine/session-builders.js?v=20261116-v182-equipment-gate-r1"></script>
-<script src="js/engine/personalization.js?v=20261116-v182-equipment-gate-r1"></script>
-<script src="js/engine/booking-import.js?v=20261116-v182-equipment-gate-r1"></script>
-<script src="js/app/navigation.js?v=20261116-v182-equipment-gate-r1"></script>
-<script src="js/app/program-app.js?v=20261116-v182-equipment-gate-r1"></script>
-<script src="js/app/forms.js?v=20261116-v182-equipment-gate-r1"></script>
-<script src="js/engine/generation.js?v=20261116-v182-equipment-gate-r1"></script>
-<script src="js/app/rendering.js?v=20261116-v182-equipment-gate-r1"></script>
-<script src="js/app/calculations-timers.js?v=20261116-v182-equipment-gate-r1"></script>
-<script src="js/engine/multiweek-programs.js?v=20261116-v182-equipment-gate-r1"></script>
-<script src="js/app/readiness-progress.js?v=20261116-v182-equipment-gate-r1"></script>
-<script src="js/app/client-consultation.js?v=20261116-v182-equipment-gate-r1"></script>
-<script src="js/trainer/trainer-hub.js?v=20261116-v182-equipment-gate-r1"></script>
-<script src="js/trainer/coaching-support.js?v=20261116-v182-equipment-gate-r1"></script>
-<script src="js/app/role-governance.js?v=20261116-v182-equipment-gate-r1"></script>
-<script src="js/app/action-calendar.js?v=20261116-v182-equipment-gate-r1"></script>
-<script src="js/app/workout-feedback-reports.js?v=20261116-v182-equipment-gate-r1"></script>
-<script src="js/app/booking-import-ui.js?v=20261116-v182-equipment-gate-r1"></script>
-<script src="js/app/trainer-audits.js?v=20261116-v182-equipment-gate-r1"></script>
-<script src="js/app/area-art.js?v=20261116-v182-equipment-gate-r1"></script>
-<script src="js/app/training-locations.js?v=20261116-v182-equipment-gate-r1"></script>
-<script src="js/app/branch-switcher.js?v=20261116-v182-equipment-gate-r1"></script>
-<script src="js/app/work-areas.js?v=20261116-v182-equipment-gate-r1"></script>
-<script src="js/app/area-tools.js?v=20261116-v182-equipment-gate-r1"></script>
-<script src="js/app/walkthrough.js?v=20261116-v182-equipment-gate-r1"></script>
-<script src="js/app/intro-video.js?v=20261116-v182-equipment-gate-r1"></script>
-<script src="js/init.js?v=20261116-v182-equipment-gate-r1"></script>
+<script src="cloud-sync.js?v=20261201-v185-release1c"></script>
+<script src="js/engine/exercise-library.js?v=20261201-v185-release1c"></script>
+<script src="js/engine/session-engine.js?v=20261201-v185-release1c"></script>
+<script src="js/engine/session-builders.js?v=20261201-v185-release1c"></script>
+<script src="js/engine/personalization.js?v=20261201-v185-release1c"></script>
+<script src="js/engine/booking-import.js?v=20261201-v185-release1c"></script>
+<script src="js/app/navigation.js?v=20261201-v185-release1c"></script>
+<script src="js/app/program-app.js?v=20261201-v185-release1c"></script>
+<script src="js/app/forms.js?v=20261201-v185-release1c"></script>
+<script src="js/engine/generation.js?v=20261201-v185-release1c"></script>
+<script src="js/app/rendering.js?v=20261201-v185-release1c"></script>
+<script src="js/app/calculations-timers.js?v=20261201-v185-release1c"></script>
+<script src="js/engine/multiweek-programs.js?v=20261201-v185-release1c"></script>
+<script src="js/app/readiness-progress.js?v=20261201-v185-release1c"></script>
+<script src="js/app/client-consultation.js?v=20261201-v185-release1c"></script>
+<script src="js/trainer/trainer-hub.js?v=20261201-v185-release1c"></script>
+<script src="js/trainer/coaching-support.js?v=20261201-v185-release1c"></script>
+<script src="js/app/role-governance.js?v=20261201-v185-release1c"></script>
+<script src="js/app/action-calendar.js?v=20261201-v185-release1c"></script>
+<script src="js/app/workout-feedback-reports.js?v=20261201-v185-release1c"></script>
+<script src="js/app/booking-import-ui.js?v=20261201-v185-release1c"></script>
+<script src="js/app/trainer-audits.js?v=20261201-v185-release1c"></script>
+<script src="js/app/area-art.js?v=20261201-v185-release1c"></script>
+<script src="js/app/training-locations.js?v=20261201-v185-release1c"></script>
+<script src="js/app/branch-switcher.js?v=20261201-v185-release1c"></script>
+<script src="js/app/work-areas.js?v=20261201-v185-release1c"></script>
+<script src="js/app/area-tools.js?v=20261201-v185-release1c"></script>
+<script src="js/app/walkthrough.js?v=20261201-v185-release1c"></script>
+<script src="js/app/intro-video.js?v=20261201-v185-release1c"></script>
+<script src="js/init.js?v=20261201-v185-release1c"></script>
 </body>
 </html>

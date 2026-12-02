@@ -204,9 +204,22 @@ function renderTrainerDirectory() {
 }
 function selectTrainerClient(client) { selectedTrainerClient = client; selectedInBodyScanId = ""; trainerSummaryState = newTrainerSummaryState(); renderTrainerDirectory(); renderTrainerAnalysis(client); }
 function clampScore(value) { return Math.max(0, Math.min(100, Math.round(Number(value) || 0))); }
+/* Epley, but honest about its two limits. It held reps up to 20, where it predicts a 1RM
+   67% above the working load, and it ignored the effort sitting in the same record - so a
+   10-rep set with four reps left read identically to a true 10-rep max. Both errors inflate,
+   and the plateau detector and the trend arrow are both built on this number. */
 function estimatedOneRm(data) {
-  if (!data || data.load == null || !Number.isFinite(Number(data.load)) || Number(data.load) <= 0 || !Number.isFinite(Number(data.reps)) || Number(data.reps) < 1 || Number(data.reps) > 20 || data.unit === "bodyweight") return null;
-  return Number(data.load) * (1 + Number(data.reps) / 30);
+  if (!data || data.unit === "bodyweight") return null;
+  const load = Number(data.load), reps = Number(data.reps);
+  if (!Number.isFinite(load) || load <= 0 || !Number.isFinite(reps) || reps < 1) return null;
+  const rpe = data.rpe == null || data.rpe === "" ? null : Number(data.rpe);
+  // No recorded effort means no idea how close to failure this was. Say nothing.
+  if (rpe == null || !Number.isFinite(rpe) || rpe < 1 || rpe > 10) return null;
+  // What the set was actually worth: reps performed plus reps left in reserve.
+  const repsToFailure = reps + Math.max(0, 10 - rpe);
+  // The formula is sound to about ten reps and inflates fast beyond it.
+  if (repsToFailure > 10) return null;
+  return load * (1 + repsToFailure / 30);
 }
 function trainerAnalysisData(client) {
   const profile = trainerProfileFor(client), entries = trainerEntriesFor(client);

@@ -47,7 +47,7 @@ function recoveryFollowUpRequired(profile,assignment,completedAssignments) {
   const earlier = (completedAssignments || []).filter((item) => new Date(item.completedAt || 0).getTime() < completedTime);
   if (earlier.length < 3) return true;
   if (painLevelInfo(review.painLevel || review.pain,review.movementChanged).rank > PAIN_LEVELS.green.rank) return true;
-  if (Number(review.difficulty) >= 9 || Number(review.energy) <= 2 || review.completion === "stopped") return true;
+  if (Number(review.difficulty) >= 9 || (review.energy != null && Number(review.energy) <= 2) || review.completion === "stopped") return true;
   const completedDate = new Date(completedTime), day = completedDate.getDay() || 7, weekStart = new Date(completedDate); weekStart.setHours(0,0,0,0); weekStart.setDate(weekStart.getDate() - day + 1);
   const weekEnd = new Date(weekStart.getTime() + 7 * 86400000);
   return !earlier.some((item) => { const time = new Date(item.completedAt || 0).getTime(); return time >= weekStart.getTime() && time < weekEnd.getTime(); });
@@ -553,12 +553,27 @@ function closeTrainerLiveWorkout() {
   if (typeof show === "function") show("trainer");
   return true;
 }
+/* The next weekday this client is set up to train, today included. Falls back to today so a
+   one-off assignment always carries a date. */
+function nextTrainingDate(profile) {
+  const today = new Date(); today.setHours(12, 0, 0, 0);
+  let days = [];
+  try { if (typeof inferredTrainingDays === "function") days = inferredTrainingDays(profile) || []; } catch (_) { days = []; }
+  const wanted = new Set(days.map(Number).filter((d) => d >= 1 && d <= 6));
+  for (let ahead = 0; ahead < 7 && wanted.size; ahead++) {
+    const probe = new Date(today); probe.setDate(today.getDate() + ahead);
+    // inferredTrainingDays is 1=Monday..6=Saturday; getDay() is 0=Sunday.
+    if (wanted.has(probe.getDay() === 0 ? 7 : probe.getDay())) return probe.toISOString().slice(0, 10);
+  }
+  return today.toISOString().slice(0, 10);
+}
 function activeAssignmentSupervision() {
   try {
     const data = activeAssignmentAndSession();
     const value = data && data.assignment && data.assignment.supervision;
-    return value === "solo" || value === "floor" || value === "trainer" ? value : "trainer";
-  } catch (_) { return "trainer"; }
+    /* Unknown means we do not know anyone was there. Fail to solo so the hold fires. */
+    return value === "solo" || value === "floor" || value === "trainer" ? value : "solo";
+  } catch (_) { return "solo"; }
 }
 function activeAssignmentAndSession() {
   if (!activeWorkout) activeWorkout = loadActiveWorkoutState(); if (!activeWorkout) return {};
@@ -584,13 +599,23 @@ function plannedSetsForActive(exercise,block) { const rx = exercise.rx || block 
 function parseRestSeconds(value) {
   const text = String(value == null ? '' : value).trim();
   if (!text) return 60;
-  if (/minimal|none|no rest|as needed/i.test(text)) return 30;
-  const values = (text.match(/\d+/g) || []).map(Number);
-  if (!values.length) return 60;
-  const base = Math.max.apply(null, values);
-  const seconds = /\bmin(?:s|utes?)?\b/i.test(text) ? base * 60 : base;
+  if (/minimal|none|no rest|as needed|as prescribed/i.test(text)) return 30;
+  // The age suffix "(+15-30s)" is a bonus, not the rest. Its digits used to win the max and
+  // then get multiplied by 60, so "3 min (+15-30s)" ran a ten-minute timer. Split it off,
+  // then add it back as seconds - the whole point of bumpRest is to lengthen the rest.
+  const suffix = text.match(/\(\s*\+\s*([\d\s–—-]+?)s?\s*\)\s*$/i);
+  const bonus = suffix ? Math.max.apply(null, (suffix[1].match(/\d+/g) || [0]).map(Number)) : 0;
+  const base = text.replace(/\s*\(.*\)\s*$/, "");
+  // A bare number takes the unit written after it: "90 sec-2 min" -> [90, 120], not [5400].
+  const parts = [], pattern = /(\d+)\s*(sec|secs|seconds|min|mins|minutes)?/gi;
+  let match;
+  while ((match = pattern.exec(base))) parts.push([Number(match[1]), (match[2] || "").toLowerCase().slice(0, 3)]);
+  if (!parts.length) return 60;
+  for (let i = parts.length - 2; i >= 0; i--) if (!parts[i][1]) parts[i][1] = parts[i + 1][1];
+  const seconds = parts.map(([n, unit]) => unit === "min" ? n * 60 : n);
+  // Top of the prescribed range: a rest floor is the whole point of prescribing one.
   // A rest longer than ten minutes is a typo, not a prescription.
-  return Math.max(5, Math.min(600, seconds));
+  return Math.max(5, Math.min(600, Math.max.apply(null, seconds) + bonus));
 }
 function startActiveRest(exercise,block) { const rx = exercise.rx || block && block.rx || {}; setRestTimer(parseRestSeconds(rx.rest)); toggleRestTimer(); }
 function restartCurrentActiveRest() { const data = activeAssignmentAndSession(), unit = activeWorkoutUnits(data.session,activeWorkout.shortened)[activeWorkout.unitIndex]; if (!unit) return; const exercise = unit.items[activeWorkout.pairIndex] || unit.items[0]; startActiveRest(exercise,unit.block); }
@@ -1047,6 +1072,9 @@ async function assignCurrentWorkout() {
       supervision, session };
     // Built from a calendar session: land it on that date and link it back to the booking.
     if (typeof linkPendingAppointment === "function") linkPendingAppointment(assignment);
+    /* A dateless assignment can never go missed, so a client who never opens one is invisible
+       to the trainer forever. Land it on their next training weekday. */
+    if (!assignment.scheduledDate) assignment.scheduledDate = nextTrainingDate(profile);
     const existing = assignments.findIndex((item) => item.profileId === profile.id && !item.programId && assignmentStatus(item) === "assigned");
     if (existing >= 0) assignments[existing] = assignment; else assignments.unshift(assignment);
     saved.push(assignment);

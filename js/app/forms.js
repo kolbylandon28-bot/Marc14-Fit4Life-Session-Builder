@@ -352,16 +352,16 @@ function readinessTrendContext(profile) {
     const data = entry.data || {}, score = Number(data.score != null ? data.score : parseInt(entry.value,10));
     if (score < 50) severe += 1; else if (score < 70) moderate += 1;
     if (Number(data.sleep) <= 2) addCause("sleep");
-    if (Number(data.energy) <= 2) addCause("energy");
+    if (data.energy != null && Number(data.energy) <= 2) addCause("energy");
     if (Number(data.soreness) >= 4) addCause("soreness");
     if (Number(data.stress) >= 4) addCause("stress");
     if (Number(data.pain) > 0) addCause("pain");
     if (data.illness && data.illness !== "none") addCause("illness");
   });
   workouts.forEach((entry) => {
-    const data = entry.data || {}, hard = Number(data.difficulty) >= 9 || Number(data.energy) <= 2 || ["changed","stopped"].includes(data.pain);
+    const data = entry.data || {}, hard = Number(data.difficulty) >= 9 || (data.energy != null && Number(data.energy) <= 2) || ["changed","stopped"].includes(data.pain);
     if (hard) severe += 1; else if (Number(data.difficulty) >= 8 || data.completion === "most") moderate += 1;
-    if (Number(data.energy) <= 2) addCause("energy");
+    if (data.energy != null && Number(data.energy) <= 2) addCause("energy");
     if (Number(data.difficulty) >= 8) addCause("workout demand");
     if (data.pain && data.pain !== "none") addCause("pain");
   });

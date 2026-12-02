@@ -132,7 +132,7 @@
     const record = {
       id:existing && existing.id || Date.now() + "-" + Math.random().toString(16).slice(2),date:existing && existing.date || review.submittedAt,
       updatedAt:now,type:"workout",client:session.spec.client || chosen.label,profileId:session.spec.profileId || "",sessionId:session.sessionId,
-      label:session.goalLabel + " workout review",value:review.loggedSets + " logged sets · difficulty " + review.difficulty + "/10",
+      label:session.goalLabel + " workout review",value:review.loggedSets + " logged sets · difficulty " + (review.difficulty == null ? "—" : review.difficulty) + "/10",
       note:(review.completion === "all" ? "Completed" : "Completion: " + review.completion) + injuryText + (review.notes ? " · " + review.notes : ""),data:review
     };
     const index = existing ? entries.findIndex((entry) => entry.id === existing.id) : -1;
@@ -179,9 +179,9 @@
     const review = {
       id:existingReview && existingReview.id || "review-" + (assignment && assignment.id || session.sessionId),revision:Number(existingReview && existingReview.revision || 0) + 1,
       submittedAt:existingReview && existingReview.submittedAt || now,updatedAt:now,submittedByRole:portalRole === "client" ? "client" : currentAccountIdentity().role || "trainer",
-      difficulty:Number(byId("reviewDifficulty").value),completion:byId("reviewCompletion").value,energy:Number(byId("reviewEnergy").value),
+      difficulty:scoredFieldValue("reviewDifficulty"),completion:byId("reviewCompletion").value,energy:scoredFieldValue("reviewEnergy"),
       pain:legacyPainValue(painLevel,movementChanged),painLevel,movementChanged,painScore:rawPainScore === "" ? null : Math.max(0,Math.min(10,Number(rawPainScore))),
-      painExercise:byId("reviewPainExercise").value.trim(),injuryArea,injuryDetails,rir:Number(byId("reviewRir").value),formQuality:byId("reviewForm").value,rangeOfMotion:byId("reviewRange").value,timeFit:byId("reviewTimeFit").value,
+      painExercise:byId("reviewPainExercise").value.trim(),injuryArea,injuryDetails,rir:scoredFieldValue("reviewRir"),formQuality:byId("reviewForm").value,rangeOfMotion:byId("reviewRange").value,timeFit:byId("reviewTimeFit").value,
       notes:byId("reviewNotes").value.trim(),questions:byId("reviewQuestions").value.trim(),liked:likedExercises.map((item) => item.name).join(", "),disliked:dislikedExercises.map((item) => item.name).join(", "),
       likedExercises,dislikedExercises,performedExercises:performed,goals:[...(session.spec.goals || [session.spec.goal]).filter(Boolean)],duration:session.spec.minutes,
       prescribedExercises:(session.blocks || []).reduce((sum,block) => sum + (block.items || []).length,0),loggedSets:sets.length,
