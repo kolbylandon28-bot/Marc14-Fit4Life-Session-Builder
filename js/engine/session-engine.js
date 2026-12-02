@@ -150,6 +150,23 @@ function sessionBlockOrderIsValid(session) {
   if (strengthIndex < 0) return true;
   return blocks.slice(0,strengthIndex).every((block) => ["warmup","primer","power","plyo"].includes(block.key));
 }
+/* The block without which the session does not serve its goal. Goal alignment used
+   to score 15/15 on GOALS[spec.goal] existing, so an athletic session holding zero
+   explosive work still totalled 100 and passed. */
+const GOAL_DEFINING_BLOCKS = Object.freeze({
+  athletic: ["power", "plyo"],
+  conditioning: ["conditioning", "circuit"],
+  fatloss: ["conditioning", "circuit", "strength"],
+  recovery: ["mobility", "primer"],
+  strength: ["strength"],
+  hypertrophy: ["strength", "secondary", "accessory"],
+  general: ["strength", "secondary", "circuit"],
+});
+function goalDefiningBlockFilled(session) {
+  const blocks = session && session.blocks || [];
+  const wanted = GOAL_DEFINING_BLOCKS[session && session.spec && session.spec.goal] || ["strength"];
+  return blocks.some((block) => wanted.includes(block.key) && (block.items || []).length);
+}
 function auditWorkout(session) {
   enrichSessionMetadata(session);
   const blocks = session && session.blocks || [], spec = session && session.spec || {}, exercises = blocks.flatMap((block) => block.items || []);
@@ -159,13 +176,15 @@ function auditWorkout(session) {
   if (!exercises.length) safety.push("Workout is empty — add movements before coach approval.");
   const safePrimaryAvailable = resistance && eligibleFor(spec).some((exercise) => acceptsAsPrimaryAnchor(exercise));
   if (safePrimaryAvailable && (!primary || !primary.items.some((exercise) => acceptsAsPrimaryAnchor(exercise)))) safety.push("Resistance workout needs a categorized primary lift before coach approval.");
-  if (session.manual && !blocks.some((block) => block.key === "warmup" && block.items.length)) safety.push("From-scratch workout needs a warm-up before coach approval.");
+  /* This was gated on session.manual, so a GENERATED resistance session with no
+     warm-up at all scored 10/10 on Session order and passed the 80 threshold. */
+  if (resistance && !blocks.some((block) => block.key === "warmup" && block.items.length)) safety.push("Resistance workout needs a warm-up before coach approval.");
   exercises.forEach((exercise) => {
     exerciseConstraintIssues(exercise,spec,spec.age).filter((issue) => issue.hard).forEach((issue) => safety.push(exercise.name + ": " + issue.label));
   });
   const powerIndex = blocks.findIndex((block) => ["power","plyo"].includes(block.key)), strengthIndex = blocks.findIndex((block) => block.key === "strength");
   const detail = [
-    ["Goal alignment",15,GOALS[spec.goal] ? 15 : 0],
+    ["Goal alignment",15,!GOALS[spec.goal] ? 0 : goalDefiningBlockFilled(session) ? 15 : 8],
     ["Client fit",15,safety.length ? 0 : 15],
     ["Exercise selection",15,!resistance || (primary && primary.items.some((exercise) => acceptsAsPrimaryAnchor(exercise))) ? 15 : primary ? 11 : 7],
     ["Session order",10,sessionBlockOrderIsValid(session) && (!blocks.length || ["warmup","primer","conditioning","mobility"].includes(blocks[0].key)) && (powerIndex < 0 || strengthIndex < 0 || powerIndex < strengthIndex) ? 10 : 4],
@@ -354,45 +373,167 @@ function goalStructureForSpec(spec) {
 
 /* ============================================================
    PRESCRIPTION ENGINE
-   Sets/reps/rest = f(goal, experience, age, block type).
+   Sets/reps/rest/effort = f(goal, experience, age, block type).
    RX_TABLE gives the MAIN-LIFT prescription per goal x experience.
    Age then adjusts it. Other blocks derive from the main lift.
    ============================================================ */
+
+/* ------------------------------------------------------------
+   EFFORT PRIMITIVE
+   rir:[lo,hi] is reps in reserve and the only place effort lives.
+   RPE = 10 - RIR. The wording a client reads comes out of
+   effortText; it is never written by hand.
+   Conditioning and recovery store the same number. reserve:false
+   keeps the phrase "in reserve" out of their wording, because reps
+   in reserve means nothing on a rower.
+   ------------------------------------------------------------ */
+const RIR_FLOOR = 0, RIR_CEILING = 10;
+/* What the engine may PRESCRIBE, which is narrower than what a client may LOG.
+   rir 0 is failure. A generated session must never ask for it: training to
+   failure is a deliberate coach decision, and these sessions get assigned to
+   clients training alone. A block shift stacked on a phase shift reached rir 0
+   on isolation work before this floor existed. */
+const PRESCRIBE_RIR_MIN = 1, PRESCRIBE_RIR_MAX = 8;
+/* The easiest a WORKING set may be prescribed. Warm-ups, primers, mobility and the
+   recovery goal are exempt; everything else has to be worth doing. A 55-year-old
+   novice on the general goal in a deload week came out at RPE 2-3 on the main lift,
+   because the age adjustment and the deload shift compounded with nothing to stop
+   them. Carried on the prescription like rirFloor, so it survives later shifts. */
+const WORKING_RIR_MAX = 5;
+const NO_CEILING_BLOCKS = Object.freeze(["warmup", "primer", "mobility", "cooldown", "conditioning"]);
+function clampPrescribedRir(rir) {
+  const r = normalizeRir(rir);
+  if (!r) return null;
+  const fit = (n) => Math.max(PRESCRIBE_RIR_MIN, Math.min(PRESCRIBE_RIR_MAX, n));
+  return [fit(r[0]), fit(r[1])];
+}
+
+function normalizeRir(rir) {
+  if (!Array.isArray(rir) || rir.length < 2) return null;
+  const a = Number(rir[0]), b = Number(rir[1]);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  const clamp = (n) => Math.max(RIR_FLOOR, Math.min(RIR_CEILING, Math.round(n)));
+  return [clamp(Math.min(a, b)), clamp(Math.max(a, b))];
+}
+function rpeRangeFromRir(rir) {
+  const r = normalizeRir(rir);
+  return r ? [10 - r[1], 10 - r[0]] : null;
+}
+function effortText(rx) {
+  const r = normalizeRir(rx && rx.rir);
+  if (!r) return rx && typeof rx.rpe === "string" ? rx.rpe : "";
+  const p = rpeRangeFromRir(r), span = (a, b) => a === b ? String(a) : a + "–" + b;
+  const tail = [];
+  if (rx.reserve) tail.push("leave " + span(r[0], r[1]) + " in reserve");
+  if (rx.note) tail.push(rx.note);
+  return "RPE " + span(p[0], p[1]) + (tail.length ? " · " + tail.join(", ") : "");
+}
+/* Only ever holds effort BACK, never pushes it on. Idempotent and
+   order-independent, so a readiness cap can no longer be erased by a
+   progression write that happens to run after it. */
+/* The bounds a prescription must satisfy however it was arrived at, applied in one
+   place so no path can skip them. Order matters: the dose ceiling first, then the
+   safety floor, because safety outranks "worth doing". */
+function enforceRirBounds(rx) {
+  const cur = normalizeRir(rx && rx.rir);
+  if (!cur) return null;
+  let r = clampPrescribedRir(cur);
+  const ceiling = Number(rx.rirCeiling);
+  if (Number.isFinite(ceiling)) r = [Math.min(r[0], ceiling), Math.min(r[1], ceiling)];
+  const floor = Number(rx.rirFloor);
+  if (Number.isFinite(floor)) r = [Math.max(r[0], floor), Math.max(r[1], floor)];
+  return r;
+}
+function holdEffortBack(rx, minRir, note) {
+  if (!rx) return rx;
+  /* With no number to hold back, the old code fabricated rir [floor,floor]. On a
+     prescription carrying only legacy text that turned "RPE 4-6 conversational"
+     into "RPE 7" - a hold that made the set HARDER. */
+  if (!normalizeRir(rx.rir)) return { ...rx };
+  const asked = Number(minRir), out = { ...rx };
+  if (Number.isFinite(asked)) {
+    const floor = Math.max(RIR_FLOOR, Math.min(RIR_CEILING, Math.round(asked)));
+    const prior = Number(rx.rirFloor);
+    /* The floor is remembered on the prescription, so a phase shift that runs
+       weeks later cannot quietly undo a readiness or coach cap. */
+    out.rirFloor = Number.isFinite(prior) ? Math.max(prior, floor) : floor;
+    if (note) out.note = note;
+  }
+  return withEffortText(out);
+}
+/* Moves effort by a fixed distance. Used for a block's own gap from the
+   main lift, and for a program phase. Clamped, so it cannot run off either end. */
+function shiftEffort(rx, delta) {
+  if (!rx) return rx;
+  const cur = normalizeRir(rx.rir), d = Number(delta);
+  const out = { ...rx };
+  if (cur && Number.isFinite(d) && d !== 0) out.rir = [cur[0] + d, cur[1] + d];
+  return withEffortText(out);
+}
+/* Every path that finalises a prescription comes through here, so this is where the
+   bounds get applied. Enforcing them inside shiftEffort instead left the neutral
+   Build week unbounded, and an older novice's Build week came out EASIER than their
+   Foundation week. */
+function withEffortText(rx) {
+  if (!rx) return rx;
+  const out = { ...rx };
+  const bounded = enforceRirBounds(out);
+  if (bounded) out.rir = bounded;
+  out.rpe = effortText(out);
+  return out;
+}
+
+/* RX_TABLE is keyed 1|2|3. A profile starts life as experience:"" and two editors read a
+   select with Number(), so "" and null both arrive as 0 and RX_TABLE[goal][0] is undefined.
+   Every table index goes through this instead; an unknown level reads as 1, the most
+   conservative column. */
+const EXPERIENCE_MIN = 1, EXPERIENCE_MAX = 3;
+function experienceKey(value) {
+  const raw = value && typeof value === "object" ? value.experience : value;
+  const n = Math.round(Number(raw));
+  if (!Number.isFinite(n)) return EXPERIENCE_MIN;
+  return Math.max(EXPERIENCE_MIN, Math.min(EXPERIENCE_MAX, n));
+}
+function goalRx(goal, experience) {
+  const column = RX_TABLE[goal] || RX_TABLE.general;
+  return column[experienceKey(experience)] || column[EXPERIENCE_MIN];
+}
+
 const RX_TABLE = {
   strength: {
-    1: { sets: 3, reps: "5\u20136", rest: "2\u20133 min", rpe: "RPE 6\u20137 \u00b7 leave 3\u20134 in reserve, own the technique" },
-    2: { sets: 4, reps: "4\u20136", rest: "3 min",     rpe: "RPE 7\u20138 \u00b7 leave 2\u20133 in reserve" },
-    3: { sets: 5, reps: "2\u20135", rest: "3\u20135 min", rpe: "RPE 8\u20139 \u00b7 leave 1\u20132 in reserve, top set heavy" },
+    1: { sets: 3, reps: "5–6", rest: "2–3 min", rir: [3, 4], reserve: true, note: "own the technique" },
+    2: { sets: 4, reps: "4–6", rest: "3 min",     rir: [2, 3], reserve: true, note: "" },
+    3: { sets: 5, reps: "2–5", rest: "3–5 min", rir: [1, 2], reserve: true, note: "top set heavy" },
   },
   hypertrophy: {
-    1: { sets: 3, reps: "10\u201312", rest: "75\u201390 sec", rpe: "RPE 6\u20137 \u00b7 leave 3\u20134 in reserve" },
-    2: { sets: 4, reps: "8\u201312",  rest: "60\u201390 sec", rpe: "RPE 7\u20138 \u00b7 leave 2\u20133 in reserve" },
-    3: { sets: 5, reps: "6\u201312",  rest: "60\u201375 sec", rpe: "RPE 8\u20139 \u00b7 last set within 1\u20132 of failure" },
+    1: { sets: 3, reps: "10–12", rest: "75–90 sec", rir: [3, 4], reserve: true,  note: "" },
+    2: { sets: 4, reps: "8–12",  rest: "60–90 sec", rir: [2, 3], reserve: true,  note: "" },
+    3: { sets: 5, reps: "6–12",  rest: "60–75 sec", rir: [1, 2], reserve: false, note: "last set within 1–2 of failure" },
   },
   fatloss: {
-    1: { sets: 2, reps: "12\u201315", rest: "45\u201360 sec", rpe: "RPE 6\u20137 \u00b7 steady, keep moving" },
-    2: { sets: 3, reps: "10\u201315", rest: "30\u201345 sec", rpe: "RPE 7\u20138 \u00b7 short rests, stay honest" },
-    3: { sets: 4, reps: "10\u201315", rest: "30 sec",     rpe: "RPE 8 \u00b7 high density, minimal rest" },
+    1: { sets: 2, reps: "12–15", rest: "45–60 sec", rir: [3, 4], reserve: false, note: "steady, keep moving" },
+    2: { sets: 3, reps: "10–15", rest: "45–60 sec", rir: [3, 4], reserve: false, note: "short rests, stay honest" },
+    3: { sets: 4, reps: "10–15", rest: "45–60 sec", rir: [3, 4], reserve: false, note: "keep the load, keep moving" },
   },
   general: {
-    1: { sets: 2, reps: "10\u201312", rest: "75\u201390 sec", rpe: "RPE 5\u20137 \u00b7 comfortable and repeatable" },
-    2: { sets: 3, reps: "8\u201312",  rest: "60\u201375 sec", rpe: "RPE 6\u20138 \u00b7 challenging but sustainable" },
-    3: { sets: 4, reps: "6\u201310",  rest: "60\u201390 sec", rpe: "RPE 7\u20138 \u00b7 push the main lifts" },
+    1: { sets: 2, reps: "10–12", rest: "75–90 sec", rir: [3, 5], reserve: false, note: "comfortable and repeatable" },
+    2: { sets: 3, reps: "8–12",  rest: "60–75 sec", rir: [2, 4], reserve: false, note: "challenging but sustainable" },
+    3: { sets: 4, reps: "6–10",  rest: "60–90 sec", rir: [2, 3], reserve: false, note: "push the main lifts" },
   },
   athletic: {
-    1: { sets: 3, reps: "5\u20136", rest: "90 sec\u20132 min", rpe: "RPE 6\u20137 \u00b7 crisp reps, no grinding" },
-    2: { sets: 4, reps: "3\u20136", rest: "2\u20133 min",       rpe: "RPE 7\u20138 \u00b7 speed and quality over grind" },
-    3: { sets: 5, reps: "2\u20135", rest: "3 min",           rpe: "RPE 8 \u00b7 max intent, stop when bar speed drops" },
+    1: { sets: 3, reps: "5–6", rest: "90 sec–2 min", rir: [3, 4], reserve: false, note: "crisp reps, no grinding" },
+    2: { sets: 4, reps: "3–6", rest: "2–3 min",       rir: [2, 3], reserve: false, note: "speed and quality over grind" },
+    3: { sets: 5, reps: "2–5", rest: "3 min",           rir: [2, 2], reserve: false, note: "max intent, stop when bar speed drops" },
   },
   conditioning: {
-    1: { sets: 4, reps: "30s on / 60s off", rest: "as prescribed", rpe: "RPE 6\u20137 \u00b7 finish every round strong" },
-    2: { sets: 6, reps: "40s on / 40s off", rest: "as prescribed", rpe: "RPE 7\u20138 \u00b7 pace it, hold output" },
-    3: { sets: 8, reps: "45s on / 30s off", rest: "as prescribed", rpe: "RPE 8\u20139 \u00b7 hold output as fatigue builds" },
+    1: { sets: 4, reps: "30s on / 60s off", rest: "as prescribed", rir: [3, 4], reserve: false, note: "finish every round strong" },
+    2: { sets: 6, reps: "40s on / 40s off", rest: "as prescribed", rir: [2, 3], reserve: false, note: "pace it, hold output" },
+    3: { sets: 8, reps: "45s on / 30s off", rest: "as prescribed", rir: [1, 2], reserve: false, note: "hold output as fatigue builds" },
   },
   recovery: {
-    1: { sets: 2, reps: "10\u201312 slow", rest: "as needed", rpe: "RPE 3\u20134 \u00b7 easy, never grind" },
-    2: { sets: 2, reps: "10\u201312 slow", rest: "as needed", rpe: "RPE 3\u20135 \u00b7 easy, never grind" },
-    3: { sets: 3, reps: "10\u201312 slow", rest: "as needed", rpe: "RPE 4\u20135 \u00b7 restorative, stay well shy of hard" },
+    1: { sets: 2, reps: "10–12 slow", rest: "as needed", rir: [6, 7], reserve: false, note: "easy, never grind" },
+    2: { sets: 2, reps: "10–12 slow", rest: "as needed", rir: [5, 7], reserve: false, note: "easy, never grind" },
+    3: { sets: 3, reps: "10–12 slow", rest: "as needed", rir: [5, 6], reserve: false, note: "restorative, stay well shy of hard" },
   },
 };
 
@@ -406,40 +547,54 @@ const TEMPO_BY_GOAL = {
   recovery: "slow and controlled",
 };
 
-/* Age adjusts the prescription: older = fewer sets, more rest, capped intensity */
-function softenRPE(match, amount) {
-  const nums = match.match(/\d+/g).map(Number).map((n) => Math.max(4, n - amount));
-  return "RPE " + (nums.length > 1 ? nums[0] + "\u2013" + nums[1] : nums[0]);
-}
 function bumpRest(rest) {
   if (/as needed|as prescribed/.test(rest)) return rest;
-  return rest + " (+15\u201330s)";
+  return rest + " (+15–30s)";
 }
+/* Age adjusts sets and rest, and holds effort back.
+   It used to rewrite the effort STRING with a regex and an RPE floor of 4.
+   That floor turned recovery's "RPE 3-4" into the malformed "RPE 4-4" and
+   made an older client's recovery day HARDER than a younger one's. The RIR
+   ceiling here reproduces the old numbers for every other cell while moving
+   effort in one direction only.
+   The owner has decided effort should key off training status, not age. That
+   change waits on the research rows, so these numbers stay as they were. */
+const AGE_RIR_CEILING = 6;
 function ageAdjustRx(rx, age, goal) {
+  const years = Number(age), amount = years >= 55 ? 2 : years >= 45 ? 1 : 0;
   const out = { ...rx };
-  if (age >= 55) {
-    out.sets = Math.max(2, rx.sets - 1);
+  if (amount) {
+    const setDrop = years >= 55 || goal === "strength" || goal === "athletic" ? 1 : 0;
+    out.sets = Math.max(2, rx.sets - setDrop);
     out.rest = bumpRest(rx.rest);
-    out.rpe = rx.rpe.replace(/RPE \d+(\u2013\d+)?/, (m) => softenRPE(m, 2));
-  } else if (age >= 45) {
-    out.sets = Math.max(2, rx.sets - ((goal === "strength" || goal === "athletic") ? 1 : 0));
-    out.rest = bumpRest(rx.rest);
-    out.rpe = rx.rpe.replace(/RPE \d+(\u2013\d+)?/, (m) => softenRPE(m, 1));
+    const cur = normalizeRir(rx.rir);
+    if (cur) out.rir = [Math.min(AGE_RIR_CEILING, cur[0] + amount), Math.min(AGE_RIR_CEILING, cur[1] + amount)];
   }
+  out.rpe = effortText(out);
   return out;
 }
 
 /* Per-block prescription derived from the main-lift prescription */
 /* The finisher's prescription depends on WHAT KIND of finisher it is. */
+/* A finisher is the closest thing to failure in the session, but how close
+   depends on the main lift it follows, not on a fixed number. */
+function capped(rx) { return Number.isFinite(Number(rx && rx.rirFloor)); }
+function finisherEffort(mainRx, shift, reserve, note) {
+  if (capped(mainRx) && /failure/i.test(String(note || ""))) note = mainRx.note || "";
+  const moved = shiftEffort({ rir: mainRx && mainRx.rir, rirFloor: mainRx && mainRx.rirFloor,
+    rirCeiling: WORKING_RIR_MAX, reserve: reserve, note: note }, shift);
+  return { rir: moved.rir, rirFloor: mainRx && mainRx.rirFloor,
+    rirCeiling: WORKING_RIR_MAX, reserve: reserve, note: note };
+}
 function finisherRx(kind, mainRx, goal) {
   if (kind === "pump") {
-    return { sets: "2\u20133", reps: "15\u201320, last set to failure", rest: "30\u201345 sec" };
+    return { sets: "2\u20133", reps: "15\u201320, last set the hardest", rest: "30\u201345 sec", ...finisherEffort(mainRx, -2, true, "stop one rep short of failure") };
   }
   if (kind === "metcon") {
-    return { sets: "3\u20134 rounds", reps: "30\u201340 sec hard / 20\u201330 sec easy", rest: "as prescribed" };
+    return { sets: "3\u20134 rounds", reps: "30\u201340 sec hard / 20\u201330 sec easy", rest: "as prescribed", ...finisherEffort(mainRx, -1, false, "hard rounds, even output") };
   }
   // core
-  return { sets: "2\u20133", reps: "30\u201345 sec or 10\u201312 per side", rest: "30\u201345 sec" };
+  return { sets: "2\u20133", reps: "30\u201345 sec or 10\u201312 per side", rest: "30\u201345 sec", ...finisherEffort(mainRx, -1, false, "stop when bracing slips") };
 }
 
 function accessoryReps(goal) {
@@ -455,24 +610,88 @@ function accessoryRest(goal, age) {
   if (age >= 45) base += " (+15s)";
   return base;
 }
-function blockRx(mainRx, blockKey, goal, age) {
+/* How far each block sits from failure, as a shift on the main lift's RIR.
+   Positive = held further back, negative = closer to failure.
+   Before this table blockRx returned no effort at all, so a solo session showed
+   the client "Coach set" on every exercise, and a program stamped one number on
+   the whole session - a warm-up prescribed at RPE 8-9 in an Overload week.
+   reserve/note of null means inherit the main lift's wording.
+   The research rows tune these numbers; the slot is the point. */
+const BLOCK_EFFORT = Object.freeze({
+  warmup:       { shift:  4, reserve: false, note: "easy, raise temperature" },
+  mobility:     { shift:  5, reserve: false, note: "no position should bite" },
+  primer:       { shift:  4, reserve: false, note: "switch on without fatiguing" },
+  power:        { shift:  2, reserve: false, note: "every rep fast; stop when speed drops" },
+  plyo:         { shift:  2, reserve: false, note: "quality landings only" },
+  strength:     { shift:  0, reserve: null,  note: null },
+  secondary:    { shift:  0, reserve: null,  note: null },
+  conditioning: { shift:  0, reserve: false, note: null },
+  circuit:      { shift:  1, reserve: false, note: "keep moving, do not redline" },
+  /* Held AT the main lift, not past it. The stimulus-to-fatigue argument for
+     pushing isolation closer to failure is real, but these sessions are assigned
+     to clients training alone, so the research rows get to make that call rather
+     than this default. Erring easy is the right error here. */
+  accessory:    { shift:  0, reserve: true,  note: "" },
+  iso:          { shift:  0, reserve: true,  note: "" },
+  core:         { shift:  0, reserve: false, note: "stop when bracing slips" },
+  finisher:     { shift: -1, reserve: true,  note: "the hardest thing in the session" },
+});
+/* LIMITATION_RULES was only ever read by the movement filter. A rule that caps
+   EFFORT needs the prescription layer to read it too, which nothing did. */
+function limitationRirFloor(limitations) {
+  const tags = Array.isArray(limitations) ? limitations : [];
+  let floor = null;
+  tags.forEach((tag) => {
+    const rule = LIMITATION_RULES[tag];
+    const asked = rule && Number(rule.rirFloor);
+    if (Number.isFinite(asked)) floor = floor == null ? asked : Math.max(floor, asked);
+  });
+  return floor;
+}
+function applyLimitationRxCaps(rx, limitations) {
+  const floor = limitationRirFloor(limitations);
+  if (floor == null) return rx;
+  return holdEffortBack(rx, floor, "held back by a reported limitation");
+}
+function blockRxBase(mainRx, blockKey, goal, age) {
   const s = mainRx.sets;
   switch (blockKey) {
-    case "warmup":       return { sets: "1\u20132", reps: "8\u201310 easy / 30\u201360s", rest: "minimal" };
-    case "mobility":     return { sets: "1\u20132", reps: "30\u201345s hold or 8\u201310 slow", rest: "minimal" };
-    case "power":        return { sets: String(Math.min(5, Math.max(3, s))), reps: "2\u20133", rest: "2\u20133 min" };
-    case "plyo":         return { sets: "3", reps: "3\u20135 per side", rest: "60\u201390 sec (full quality)" };
-    case "primer":       return { sets: "2", reps: "30\u201345 sec easy", rest: "30 sec" };
+    case "warmup":       return { sets: "1–2", reps: "8–10 easy / 30–60s", rest: "minimal" };
+    case "mobility":     return { sets: "1–2", reps: "30–45s hold or 8–10 slow", rest: "minimal" };
+    case "power":        return { sets: String(Math.min(5, Math.max(3, s))), reps: "2–3", rest: "2–3 min" };
+    case "plyo":         return { sets: "3", reps: "3–5 per side", rest: "60–90 sec (full quality)" };
+    case "primer":       return { sets: "2", reps: "30–45 sec easy", rest: "30 sec" };
     case "strength":     return { sets: String(s), reps: mainRx.reps, rest: mainRx.rest };
-    case "secondary":    return { sets: String(Math.max(2, s - 1)), reps: (goal === "strength" || goal === "athletic") ? "6\u20138" : "8\u201312", rest: accessoryRest(goal, age) };
+    case "secondary":    return { sets: String(Math.max(2, s - 1)), reps: (goal === "strength" || goal === "athletic") ? "6–8" : "8–12", rest: accessoryRest(goal, age) };
     case "accessory":    return { sets: String(Math.max(2, s - 1)), reps: accessoryReps(goal), rest: accessoryRest(goal, age) };
-    case "iso":          return { sets: String(Math.max(2, s - 1)), reps: goal === "hypertrophy" ? "12\u201315" : "10\u201315", rest: "45\u201360 sec" };
-    case "circuit":      return { sets: String(Math.max(2, s)), reps: "10\u201315 (or 40s work)", rest: "20\u201330 sec between stations" };
-    case "conditioning": return { sets: String(goal === "conditioning" ? s : 4), reps: goal === "conditioning" ? mainRx.reps : "30\u201345s on / equal off", rest: "as prescribed" };
-    case "core":         return { sets: "2\u20133", reps: "30\u201345 sec or 10\u201312 per side", rest: "30\u201345 sec" };
-    case "finisher":     return { sets: "2\u20133", reps: "to near failure / 30\u201345 sec", rest: "30\u201345 sec" };
+    case "iso":          return { sets: String(Math.max(2, s - 1)), reps: goal === "hypertrophy" ? "12–15" : "10–15", rest: "45–60 sec" };
+    case "circuit":      return { sets: String(Math.max(2, s)), reps: "10–15 (or 40s work)", rest: "20–30 sec between stations" };
+    case "conditioning": return { sets: String(goal === "conditioning" ? s : 4), reps: goal === "conditioning" ? mainRx.reps : "30–45s on / equal off", rest: "as prescribed" };
+    case "core":         return { sets: "2–3", reps: "30–45 sec or 10–12 per side", rest: "30–45 sec" };
+    case "finisher":     return { sets: "2–3", reps: "leave 1–2 reps / 20–30 sec hold", rest: "30–45 sec" };
     default:             return { sets: String(s), reps: mainRx.reps, rest: mainRx.rest };
   }
+}
+function blockRx(mainRx, blockKey, goal, age) {
+  const base = blockRxBase(mainRx, blockKey, goal, age);
+  const spec = BLOCK_EFFORT[blockKey] || BLOCK_EFFORT.strength;
+  /* rirFloor has to travel: shiftEffort honours it, but neither derived path copied
+     it, so a cap set on the main lift vanished on every other block. */
+  const out = { ...base, rir: mainRx.rir, rirFloor: mainRx.rirFloor,
+    reserve: mainRx.reserve, note: mainRx.note };
+  /* The ceiling is a RESISTANCE rule: a set so easy it does nothing is a wasted set.
+     Aerobic base work is the opposite - conversational pace IS the prescription, and
+     clamping it to RIR 5 would silently make easy cardio harder. The cardio route never
+     applied the ceiling, so leaving it on here made the same block harder on one route
+     than the other. */
+  const working = !NO_CEILING_BLOCKS.includes(blockKey) && goal !== "recovery";
+  if (working) out.rirCeiling = WORKING_RIR_MAX;
+  /* With a cap in force the block's own wording contradicted it: a held-back finisher
+     read "RPE 6, leave 4 in reserve, stop one rep short of failure". */
+  if (capped(mainRx) && /failure/i.test(String(spec.note || ""))) return shiftEffort(out, spec.shift);
+  if (spec.reserve !== null) out.reserve = spec.reserve;
+  if (spec.note !== null) out.note = spec.note;
+  return shiftEffort(out, spec.shift);
 }
 
 const WARMUP_STAGE_DETAILS = Object.freeze({
@@ -665,6 +884,12 @@ const LIMITATION_RULES = {
   ankle:{demands:["impact","ballistic"]},
   foot:{demands:["impact","ballistic","repetitive_step"]},
   handgrip:{demands:["loaded_grip","hanging","loaded_carry"]},
+  /* Neither of these had a rule at all. A neck tag blocked exactly ONE movement in
+     325 (whatever carried avoid:["neck"]); an elbow tag blocked 21, all by hand.
+     loaded_grip is deliberately NOT on elbow: it sits on 220 of 325 movements, so
+     it would block 74% of the library and leave nothing to train with. */
+  elbow:{demands:["hanging","wrist_extension","shoulder_extension"]},
+  neck:{demands:["axial_load","overhead","front_rack","prone"]},
   thoracic:{demands:["axial_load","unsupported_torso","spinal_rotation"]},
   abdominal:{demands:["high_abdominal_pressure","spinal_flexion"]},
   pregnancy:{demands:["impact","ballistic","supine","prone","high_abdominal_pressure"],maxImpact:1},
@@ -688,7 +913,12 @@ const LIMITATION_RULES = {
   nosupine:{demands:["supine"]},
   noprone:{demands:["prone"]},
   nostraining:{demands:["high_abdominal_pressure"]},
-  lowintensity:{demands:["impact","ballistic"],maxImpact:0,blockFinishers:true},
+  /* This capped impact and blocked finishers but said nothing about effort, so a
+     cleared cardiac or deconditioned client could still be prescribed near-maximal
+     sets. rirFloor holds effort at RPE 6 or easier. The LOAD is deliberately left
+     alone: keeping weight on the bar is what protects muscle and bone, and dropping
+     it is the usual mistake with this population. */
+  lowintensity:{demands:["impact","ballistic"],maxImpact:0,blockFinishers:true,rirFloor:4},
 };
 
 /* Every limitation a movement is actually unavailable for, from BOTH gates - the avoid
@@ -994,7 +1224,8 @@ function pickPrimaryAnchor(pool, patterns, used, rng, spec, emphasis, useStrateg
   const targets = spec.muscles || [];
   if (targets.length) candidates = candidates.filter((ex) => muscleAllowed(ex,targets));
   if (!candidates.length) return null;
-  const biased = biasSort(candidates,targets,rng,spec.experience,emphasis).sort((a,b) => primaryAnchorRank(b,spec,useStrategy) - primaryAnchorRank(a,spec,useStrategy) || expScore(b,spec.experience) - expScore(a,spec.experience) || a.name.localeCompare(b.name));
+  const xpKey = experienceKey(spec);
+  const biased = biasSort(candidates,targets,rng,xpKey,emphasis).sort((a,b) => primaryAnchorRank(b,spec,useStrategy) - primaryAnchorRank(a,spec,useStrategy) || expScore(b,xpKey) - expScore(a,xpKey) || a.name.localeCompare(b.name));
   const strategy = optionStrategyForSpec(spec), tolerance = useStrategy && /bench/.test(strategy.style) ? 3 : 8;
   const best = primaryAnchorRank(biased[0],spec,useStrategy), peers = biased.filter((ex) => primaryAnchorRank(ex,spec,useStrategy) >= best - tolerance).slice(0,4);
   const seedIndex = Math.abs((rng.initialSeed || 1) + used.size * 17) % peers.length;
@@ -1288,6 +1519,9 @@ function needsSupervisionFirstTime(exercise) {
   if (!exercise) return false;
   if (Number(exercise.exp) >= 3) return true;
   if (exercise.pattern === "olympic") return true;
+  /* A landing is a skill. The first time a client does a lower-body plyo, someone
+     should see it: olympic lifts were gated here and jumps were not. */
+  if (exercise.pattern === "plyo" && String(exercise.region) === "lower") return true;
   // Loaded barbell compounds off a rack or platform: the failure modes are the ones a
   // coach exists to prevent.
   return ["rack","platform"].includes(exercise.zone) && ["squat","hinge","h_push","v_push"].includes(exercise.pattern);
@@ -1327,7 +1561,7 @@ function exerciseConstraintIssues(exercise,spec,age) {
     });
   });
   issues.push(...coachingLimitationIssues(exercise,spec || {}));
-  if (Number(exercise.exp || 1) > Number(spec && spec.experience || 1)) { const covered = exerciseGeneralOverrideCovers(exercise,"experience"); issues.push({ code:"experience",label:"Above selected experience" + (covered ? " · coach override documented" : ""),hard:!covered }); }
+  if (Number(exercise.exp || 1) > experienceKey(spec)) { const covered = exerciseGeneralOverrideCovers(exercise,"experience"); issues.push({ code:"experience",label:"Above selected experience" + (covered ? " · coach override documented" : ""),hard:!covered }); }
   if (Number(exercise.impact || 0) > prof.impactCap || (exercise.pattern === "plyo" && !prof.plyoOK)) { const covered = exerciseGeneralOverrideCovers(exercise,"impact"); issues.push({ code:"impact",label:"Age / impact caution" + (covered ? " · coach override documented" : ""),hard:!covered }); }
   const preference = exercisePreferenceFor(spec || {},exercise); if (["discomfort","unavailable"].includes(preference)) { const covered = exerciseGeneralOverrideCovers(exercise,"preference"); issues.push({ code:"preference",label:(preference === "discomfort" ? "Marked as causing discomfort" : "Marked unavailable") + (covered ? " · coach override documented" : ""),hard:!covered }); }
   return issues.filter((issue,index,array) => array.findIndex((candidate) => candidate.code === issue.code && candidate.label === issue.label) === index);
@@ -1405,6 +1639,48 @@ function eligible(spec, age) {
    lift or accessory. buildBlocks uses this to strip them from the working pool. */
 function workingPool(pool) {
   return pool.filter((ex) => ex.finisher !== true);
+}
+
+/* A body is always available. Warm-up movements live only in the cardio, bodyweight and
+   outdoor zones, and conditioning movements in none of platform, machine, cable or dumbbell -
+   so "machines only" or "rack only" left the pool with no warm-up and no cardio at all, and
+   the conditioning goal returned a session with zero blocks in it.
+   This widens the EQUIPMENT filter only. Every limitation and age filter still runs, because
+   the widened spec goes back through eligible(). */
+function unequippedPool(spec, age) {
+  const zones = Array.isArray(spec && spec.zones) ? spec.zones : [];
+  if (!zones.length || zones.includes("bodyweight")) return [];
+  return eligible({ ...spec, zones:[...zones, "bodyweight"] }, age);
+}
+
+/* Last resort, when even a limitation-filtered bodyweight pool is empty. Impact 0 and no
+   equipment, so it clears every filter the library can impose. */
+function generalWarmupFallback() {
+  return { name:"Easy general warm-up", family:"warmup_cardio", zone:"bodyweight",
+    pattern:"mobility", region:"cardio", exp:1, impact:0, unilateral:false,
+    avoid:[], muscles:[], preps:["general"], warmupStage:"raise",
+    warmupStageLabel:WARMUP_STAGE_DETAILS.raise.label,
+    warmupStageExplanation:WARMUP_STAGE_DETAILS.raise.explanation,
+    warmupRx:{ ...WARMUP_STAGE_DETAILS.raise.rx },
+    cue:"Five easy minutes of walking, cycling or marching on the spot. Breathe through your nose and finish warm, not tired." };
+}
+function generalConditioningFallback() {
+  return { name:"Continuous easy walking or marching", family:"conditioning_general", zone:"bodyweight",
+    pattern:"conditioning", region:"cardio", exp:1, impact:0, unilateral:false,
+    avoid:[], muscles:[], preps:["general"], finisher:false,
+    cue:"Walk, march on the spot, or use any available cardio machine at a pace you could hold a conversation at. Steady and unhurried is the point." };
+}
+function fallbackWarmupExercise(spec, age) {
+  const relaxed = unequippedPool(spec, age)
+    .filter((ex) => ex.finisher !== true && Array.isArray(ex.preps) && ex.preps.includes("general"));
+  const raise = relaxed.find((ex) => ex.region === "cardio") || relaxed[0];
+  return raise ? warmupExercise(raise, "raise") : warmupExercise(generalWarmupFallback(), "raise");
+}
+function fallbackConditioningExercise(spec, age) {
+  const relaxed = unequippedPool(spec, age)
+    .filter((ex) => ex.finisher !== true && ex.pattern === "conditioning");
+  const lowest = relaxed.slice().sort((a, b) => Number(a.impact || 0) - Number(b.impact || 0))[0];
+  return lowest || generalConditioningFallback();
 }
 
 /* ---- Pick helpers (muscle-aware) ----
@@ -1528,7 +1804,7 @@ function buildBlocks(spec, fullPool, rng, slotBudget) {
   const used = new Set();
   const blocks = [];
   const targets = spec.muscles || [];
-  const xp = spec.experience;
+  const xp = experienceKey(spec);
   const architecture = optionArchitectureForSpec(spec);
 
 
@@ -1659,6 +1935,13 @@ function buildBlocks(spec, fullPool, rng, slotBudget) {
   const stageOrder = { raise:0, open:1, activate:2, rehearse:3 };
   warmup.sort((a, b) => (stageOrder[a.warmupStage] ?? 9) - (stageOrder[b.warmupStage] ?? 9));
 
+  /* The block was only emitted when the filters happened to leave something in the
+     pool, so a client whose equipment or limitations thinned it got a session with no
+     preparation at all - and nothing flagged it. A warm-up is never optional. */
+  if (!warmup.length) {
+    const anyRaise = warmupPool.find((e) => e.region === "cardio") || warmupPool[0];
+    warmup.push(anyRaise ? warmupExercise(anyRaise, "raise") : fallbackWarmupExercise(spec, spec.age));
+  }
   warmup.forEach((e) => used.add(e.name));
   if (warmup.length) {
     const steps = warmup.map((item) => WARMUP_STAGE_DETAILS[item.warmupStage] && WARMUP_STAGE_DETAILS[item.warmupStage].label.replace(/^\d+ · /,"")).filter(Boolean).concat("Rehearse");
@@ -1820,7 +2103,7 @@ function buildBlocks(spec, fullPool, rng, slotBudget) {
         break;
       }
       case "power_opt": {
-        if (spec.experience >= 2) {
+        if (experienceKey(spec) >= 2) {
           // Power work is a WORKING block: it must serve the targeted muscles.
           // On an arms day there is no relevant power movement, so we skip it.
           const emphP = emphasisOf(strengthBlock.items);
@@ -1883,7 +2166,7 @@ function buildBlocks(spec, fullPool, rng, slotBudget) {
         // fat loss, conditioning and recovery were named, so hypertrophy and strength
         // both fell through to whatever the muscle-target heuristic produced - usually
         // trunk work, on nearly every session.
-        const wantType = (spec.goal === "fatloss" || spec.goal === "conditioning") ? "metcon"
+        const wantType = (spec.goal === "conditioning") ? "metcon"
           : (spec.goal === "recovery") ? "gentle"
           : (spec.goal === "hypertrophy") ? "pump"
           : (spec.goal === "strength") ? "core"
@@ -2017,35 +2300,38 @@ function buildBlocks(spec, fullPool, rng, slotBudget) {
 }
 
 function cardioPrescriptionForSpec(spec, architecture) {
-  const minutes = Number(spec.minutes) || 60, xp = Number(spec.experience) || 1, older = Number(spec.age) >= 55;
+  const minutes = Number(spec.minutes) || 60, xp = experienceKey(spec), older = Number(spec.age) >= 55;
   if (architecture.id === "aerobic") {
     const duration = ({ 30:18, 45:28, 60:40, 90:60 })[minutes] || Math.max(18,Math.round(minutes * .65));
-    return { sets:"1", reps:duration + " min continuous", rest:"none", tempo:"smooth, repeatable pace", rpe:"RPE 4–6 · conversational; finish able to continue" };
+    return { sets:"1", reps:duration + " min continuous", rest:"none", tempo:"smooth, repeatable pace", rir:[4,6], reserve:false, note:"conversational; finish able to continue" };
   }
   if (architecture.id === "tempo") {
     const protocol = minutes <= 30 ? [3,4] : minutes <= 45 ? [4,4] : minutes <= 60 ? [4,6] : [5,8];
     if (older) protocol[0] = Math.max(3,protocol[0] - 1);
-    return { sets:String(protocol[0]), reps:protocol[1] + " min controlled hard", rest:(older ? "3" : "2") + " min easy", tempo:"even output across every repeat", rpe:(older ? "RPE 6–7" : "RPE 7–8") + " · comfortably hard, never a sprint" };
+    return { sets:String(protocol[0]), reps:protocol[1] + " min controlled hard", rest:(older ? "3" : "2") + " min easy", tempo:"even output across every repeat", rir:older ? [3,4] : [2,3], reserve:false, note:"comfortably hard, never a sprint" };
   }
   let rounds = xp === 1 ? 6 : xp === 2 ? 8 : 10;
   if (minutes >= 60) rounds += 2;
   if (older) rounds = Math.max(5,rounds - 2);
   const work = xp === 1 ? 30 : xp === 2 ? 45 : 60, recovery = older ? Math.max(90,work * 2) : xp === 1 ? 60 : xp === 2 ? 75 : 60;
-  return { sets:String(rounds), reps:work + " sec hard", rest:recovery + " sec easy", tempo:"repeat the same output; stop before form fades", rpe:(older ? "RPE 7–8" : "RPE 8–9") + " · hard but repeatable" };
+  return { sets:String(rounds), reps:work + " sec hard", rest:recovery + " sec easy", tempo:"repeat the same output; stop before form fades", rir:older ? [2,3] : [1,2], reserve:false, note:"hard but repeatable" };
 }
 function mixedConditioningPrescription(spec, architecture) {
   const goal = spec.goal, minutes = Number(spec.minutes) || 60, route = resolvedTrainingRoute(spec), older = Number(spec.age) >= 55;
   if (route === "recovery") {
-    return { sets:"1", reps:(minutes <= 30 ? "10–15" : "15–25") + " min easy", rest:"none", rpe:"RPE 2–4 · relaxed breathing; stop if symptoms worsen" };
+    return { sets:"1", reps:(minutes <= 30 ? "10–15" : "15–25") + " min easy", rest:"none", rir:[6,8], reserve:false, note:"relaxed breathing; stop if symptoms worsen" };
   }
   if (["strength","hypertrophy"].includes(goal)) {
-    return { sets:"1", reps:(minutes <= 45 ? "8–12" : "12–18") + " min continuous", rest:"none", rpe:"RPE 4–5 · easy aerobic work after lifting" };
+    return { sets:"1", reps:(minutes <= 45 ? "8–12" : "12–18") + " min continuous", rest:"none", rir:[5,6], reserve:false, note:"easy aerobic work after lifting" };
   }
   if (goal === "athletic" || architecture.id === "athletic") {
-    return { sets:older ? "6" : "8", reps:"30 sec fast", rest:older ? "90 sec easy" : "60 sec easy", rpe:(older ? "RPE 7" : "RPE 8") + " · repeat the same output" };
+    /* Authored its own rpe string and carried no rir, so this was the one cell outside the
+       effort primitive: deloads, age caps and limitation floors all skipped it. [2,2] and
+       [3,3] render as the same "RPE 8"/"RPE 7" text this used to hard-code. */
+    return { sets:older ? "6" : "8", reps:"30 sec fast", rest:older ? "90 sec easy" : "60 sec easy", rir:older ? [3,3] : [2,2], reserve:false, note:"repeat the same output" };
   }
-  if (architecture.id === "volume") return { sets:"4", reps:"3 min tempo", rest:"90 sec easy", rpe:"RPE 7 · controlled, sustainable pace" };
-  return { sets:"1", reps:(minutes <= 45 ? "12–18" : "18–25") + " min continuous", rest:"none", rpe:"RPE 5–6 · conversational to moderately challenging" };
+  if (architecture.id === "volume") return { sets:"4", reps:"3 min tempo", rest:"90 sec easy", rir:[3,3], reserve:false, note:"controlled, sustainable pace" };
+  return { sets:"1", reps:(minutes <= 45 ? "12–18" : "18–25") + " min continuous", rest:"none", rir:[4,5], reserve:false, note:"conversational to moderately challenging" };
 }
 function buildCardioSession(spec, seed, pool) {
   const rng = makeRng(seed || 1), g = GOALS[spec.goal], architecture = optionArchitectureForSpec(spec), preference = cardioPreferencesFor(spec);
@@ -2064,20 +2350,25 @@ function buildCardioSession(spec, seed, pool) {
   const warmups = [];
   if (sameModeWarmup) warmups.push(warmupExercise(sameModeWarmup,"raise"));
   else if (warmupPool.length) warmups.push(warmupExercise(shuffle(warmupPool,rng)[0],"raise"));
+  else warmups.push(fallbackWarmupExercise(spec,spec.age));
   const mobilityPool = shuffle(pool.filter((ex) => ex.finisher !== true && ex.pattern === "mobility" && ex.region === "mobility"),rng);
   const dynamicPrep = mobilityPool.find((ex) => Array.isArray(ex.preps) && (ex.preps.includes("lower") || ex.preps.includes("upper") || ex.preps.includes("general")));
   if (dynamicPrep && spec.minutes >= 45) warmups.push(warmupExercise(dynamicPrep,"open"));
   const cooldowns = mobilityPool.filter((ex) => !dynamicPrep || ex.name !== dynamicPrep.name).slice(0,spec.minutes >= 45 ? 2 : 1);
   const blocks = [];
-  if (warmups.length) blocks.push({ key:"warmup", title:"Cardio warm-up · build the pace", note:"Raise → Open → Rehearse the exact machine at an easy pace", items:warmups, rx:{ sets:"1", reps:"5–8 min easy / 6–8 dynamic reps", rest:"minimal" } });
-  if (chosen) blocks.push({ key:"conditioning", title:architecture.title, note:architecture.short, items:[chosen], rx:mainRx });
-  if (cooldowns.length) blocks.push({ key:"mobility", title:"Cool-down · downshift, then restore", note:"First lower the heart rate, then use easy range work—never force end range while fatigued", items:cooldowns.map((ex) => warmupExercise(ex,"downshift")), rx:{ sets:"1–2", reps:"3–5 min easy / 30–45 sec per position", rest:"minimal" } });
+  if (warmups.length) blocks.push({ key:"warmup", title:"Cardio warm-up · build the pace", note:"Raise → Open → Rehearse the exact machine at an easy pace", items:warmups, rx:withEffortText({ sets:"1", reps:"5–8 min easy / 6–8 dynamic reps", rest:"minimal", rir:[6,7], reserve:false, note:"easy, build the pace" }) });
+  const conditioningItem = chosen || fallbackConditioningExercise(spec,spec.age);
+  if (conditioningItem) blocks.push({ key:"conditioning", title:architecture.title, note:architecture.short, items:[conditioningItem], rx:withEffortText(mainRx) });
+  if (cooldowns.length) blocks.push({ key:"mobility", title:"Cool-down · downshift, then restore", note:"First lower the heart rate, then use easy range work—never force end range while fatigued", items:cooldowns.map((ex) => warmupExercise(ex,"downshift")), rx:withEffortText({ sets:"1–2", reps:"3–5 min easy / 30–45 sec per position", rest:"minimal", rir:[7,8], reserve:false, note:"downshift, never force end range" }) });
   blocks.forEach((block) => {
-    block.items = block.items.map((ex) => ({ ...ex, rx:{ ...(ex.warmupRx || block.rx) } }));
+    block.items = block.items.map((ex) => ({ ...ex, rx:ex.warmupRx ? withEffortText({ ...block.rx, ...ex.warmupRx }) : { ...block.rx } }));
     block.groups = block.items.map((ex) => ({ type:"straight", items:[ex] }));
   });
-  const modality = chosen ? (CARDIO_MODALITIES[cardioModalityFor(chosen)] && CARDIO_MODALITIES[cardioModalityFor(chosen)].label || chosen.name) : "available conditioning mode";
-  const preferenceNote = preferredUnavailable ? " None of the selected cardio machines remained after the equipment and limitation filters, so the workout uses only another filter-matching conditioning option or leaves the main cardio block empty for coach review." : "";
+  const modality = conditioningItem ? (CARDIO_MODALITIES[cardioModalityFor(conditioningItem)] && CARDIO_MODALITIES[cardioModalityFor(conditioningItem)].label || conditioningItem.name) : "available conditioning mode";
+  const substituted = !chosen && Boolean(conditioningItem);
+  const preferenceNote = substituted
+    ? " The selected equipment carries no conditioning option that passed the limitation filters, so this falls back to unequipped work the client can do anywhere. Swap in a machine if one is free."
+    : preferredUnavailable ? " None of the selected cardio machines remained after the equipment and limitation filters, so the workout uses another filter-matching conditioning option." : "";
   const goalNotes = {
     conditioning:"Stamina is trained through a distinct aerobic-base, tempo, or interval prescription instead of a resistance circuit.",
     fatloss:"This cardio-focused route raises aerobic work while keeping the pace repeatable enough to accumulate useful weekly volume.",

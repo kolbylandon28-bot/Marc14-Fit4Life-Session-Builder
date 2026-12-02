@@ -197,16 +197,16 @@ function routeProgramSplit(setup) {
 function programPhase(week) {
   const cycle = Math.floor((week - 1) / 4) + 1;
   const slot = (week - 1) % 4;
-  if (slot === 0) return { name: cycle === 1 ? "Foundation" : "Rebuild", setDelta: -1, rpe: "RPE 6–7", directive: "Own technique and establish repeatable loads. Finish every set with 3–4 reps in reserve." };
-  if (slot === 1) return { name: "Build", setDelta: 0, rpe: "RPE 7–8", directive: "Use the same movements and add 2.5–5% when every rep is clean." };
-  if (slot === 2) return { name: "Overload", setDelta: 1, rpe: "RPE 8–9", directive: "Peak the cycle: add one working set where shown, but stop before technique breaks." };
-  return { name: "Deload", reviewTitle:"Formal Review + Deload", setDelta: -2, rpe: "RPE 5–6", directive: "Reduce load 10–15%, review the full four-week block with the coach, and decide whether to continue, deload again, change emphasis, or rebuild.", deload: true, reviewRequired:true };
+  if (slot === 0) return { name: cycle === 1 ? "Foundation" : "Rebuild", setDelta: -1, rirShift: 1, rpe: "RPE 6–7", directive: "Own technique and establish repeatable loads. Finish every set with 3–4 reps in reserve." };
+  if (slot === 1) return { name: "Build", setDelta: 0, rirShift: 0, rpe: "RPE 7–8", directive: "Use the same movements and add 2.5–5% when every rep is clean." };
+  if (slot === 2) return { name: "Overload", setDelta: 1, rirShift: -1, rpe: "RPE 8–9", directive: "Peak the cycle: add one working set where shown, but stop before technique breaks." };
+  return { name: "Deload", reviewTitle:"Formal Review + Deload", setDelta: -2, rirShift: 2, rpe: "RPE 5–6", directive: "Reduce load 10–15%, review the full four-week block with the coach, and decide whether to continue, deload again, change emphasis, or rebuild.", deload: true, reviewRequired:true };
 }
 function starterProgramPhase(week) {
   if (week === 1) return {
     name:"Learn the rhythm",
     setDelta:-1,
-    rpe:"RPE 6–7 · 3–4 reps left",
+    rir:[3,4], reserve:true, note:"",
     directive:"Learn the exercise order, establish comfortable starting loads, and finish every set knowing you could repeat the movement cleanly.",
     reviewRequired:true,
     reviewType:"starter_week_1",
@@ -216,13 +216,13 @@ function starterProgramPhase(week) {
   if (week === 2) return {
     name:"Repeat with confidence",
     setDelta:0,
-    rpe:"RPE 7 · about 3 reps left",
+    rir:[3,3], reserve:true, note:"",
     directive:"Repeat the same workouts. Add only the smallest load or one clean rep when Week 1 felt controlled—never change both at once.",
   };
   return {
     name:"Own the routine",
     setDelta:0,
-    rpe:"RPE 7–8 · 2–3 reps left",
+    rir:[2,3], reserve:true, note:"",
     directive:"Keep the same exercise menu and show more control, smoother setup, and consistent effort. This is practice with progression, not a max-out week.",
     reviewRequired:true,
     reviewType:"starter_completion",
@@ -237,7 +237,7 @@ function returnProgramPhase(week) {
   if (week === 1) return {
     name:"Find today's numbers",
     setDelta:-1,
-    rpe:"RPE 6-7 \u00b7 3-4 reps left",
+    rir:[3,4], reserve:true, note:"",
     directive:"Work from where you are now, not where you were. Every set ends with reps to spare - this week measures, it does not test.",
     reviewRequired:true,
     reviewType:"return_week_1",
@@ -247,13 +247,13 @@ function returnProgramPhase(week) {
   if (week === 2) return {
     name:"Rebuild",
     setDelta:0,
-    rpe:"RPE 7-8 \u00b7 2-3 reps left",
+    rir:[2,3], reserve:true, note:"",
     directive:"Same movements. Add 2.5-5% only where every rep last week was clean. Chasing an old number is how the back goes.",
   };
   return {
     name:"Consolidate",
     setDelta:0,
-    rpe:"RPE 8 \u00b7 about 2 reps left",
+    rir:[2,2], reserve:true, note:"",
     directive:"Hold these loads and make them repeatable. The next block is where it climbs; this week earns the right to it.",
     reviewRequired:true,
     reviewType:"return_completion",
@@ -263,7 +263,12 @@ function returnProgramPhase(week) {
 }
 function adjustSetCount(value, delta) {
   const n = parseInt(value, 10);
-  return Number.isFinite(n) ? String(Math.max(1, n + delta)) : value;
+  if (!Number.isFinite(n)) return value;
+  /* The old floor of 1 let the age adjustment and a deload compound down to a single
+     working set, which is below the maintenance dose in the minimal-dose literature.
+     The floor is Math.min(n,2), not a flat 2, so a block that genuinely runs one set
+     - a continuous aerobic piece - is not inflated to two. */
+  return String(Math.max(Math.min(n, 2), n + delta));
 }
 function progressSession(base, phase) {
   const session = JSON.parse(JSON.stringify(base));
@@ -279,14 +284,28 @@ function progressSession(base, phase) {
         const duration = parseInt(block.rx.reps,10);
         if (Number.isFinite(duration)) block.rx.reps = Math.max(10,Math.round(duration * (phase.deload ? .7 : phase.setDelta > 0 ? 1.12 : 1))) + " min continuous";
       } else block.rx.sets = adjustSetCount(block.rx.sets,phase.setDelta);
-      block.rx.rpe = phase.deload ? "RPE 3–5 · intentionally easy" : cardioArchitecture === "intervals" ? "RPE 8–9 · preserve output" : cardioArchitecture === "tempo" ? "RPE 7–8 · controlled hard" : "RPE 4–6 · conversational";
-    } else if (!routeManagedCardio) block.rx.rpe = phase.rpe;
+      /* These four states were written as display strings, and nulling the number to
+         protect them threw away the only value anything downstream can read. Same
+         four intensities, as numbers. */
+      const cardioEffort = phase.deload ? { rir:[5,7], note:"intentionally easy" }
+        : cardioArchitecture === "intervals" ? { rir:[1,2], note:"preserve output" }
+        : cardioArchitecture === "tempo" ? { rir:[2,3], note:"controlled hard" }
+        : { rir:[4,6], note:"conversational" };
+      Object.assign(block.rx, withEffortText({ ...block.rx, ...cardioEffort, reserve:false }));
+    } else if (!routeManagedCardio) {
+      /* Shift, do not overwrite. The old line assigned one phase string to every
+         block, so an Overload week prescribed the warm-up at RPE 8-9 alongside the
+         top set. Shifting keeps each block's own distance from failure. */
+      Object.assign(block.rx, shiftEffort(block.rx, phase.rirShift));
+      if (!block.rx.rir) block.rx.rpe = phase.rpe;
+    }
     if (phase.deload && block.items.length > 2) block.items = block.items.slice(0, Math.max(2, block.items.length - 1));
     block.items.forEach((ex) => { ex.rx = { ...block.rx }; });
     block.groups = block.items.map((ex) => ({ type: "straight", items: [ex] }));
   });
   session.prescription.sets = adjustSetCount(session.prescription.sets, phase.setDelta);
-  session.prescription.rpe = phase.rpe;
+  Object.assign(session.prescription, shiftEffort(session.prescription, phase.rirShift));
+  if (!session.prescription.rir) session.prescription.rpe = phase.rpe;
   return session;
 }
 function rotateProgramAccessories(session,week,seed) {
@@ -297,7 +316,7 @@ function rotateProgramAccessories(session,week,seed) {
     block.items.forEach((exercise,ei) => {
       const pool = eligible(session.spec,session.spec.age).filter((candidate) => candidate.name !== exercise.name && !used.has(candidate.name) && candidate.pattern === exercise.pattern && (block.key === "finisher" ? candidate.finisher === true : candidate.finisher !== true));
       if (!pool.length) return;
-      const ranked = biasSort(pool,session.spec.muscles || [],makeRng(seed + rotationRound * 1009 + bi * 97 + ei * 17),session.spec.experience,emphasisOf(block.items)), chosen = ranked[0];
+      const ranked = biasSort(pool,session.spec.muscles || [],makeRng(seed + rotationRound * 1009 + bi * 97 + ei * 17),experienceKey(session.spec),emphasisOf(block.items)), chosen = ranked[0];
       used.delete(exercise.name); used.add(chosen.name); replaceExercise(block,ei,chosen);
     });
   });
@@ -319,12 +338,12 @@ function programPhaseForSetup(setup, week) {
 }
 function calibrationProtocolFor(domain,exercise) {
   const bodyweight = exercise && exercise.zone === "bodyweight", cardio = domain === "conditioning";
-  if (domain === "strength") return {sets:"3",reps:"5–8",rest:"90–120 sec",tempo:"Controlled",rpe:"RPE 6–7 · 3–4 reps left",instruction:"Use a familiar, pain-free load. This is not a max test."};
-  if (domain === "volume") return {sets:"2",reps:"8–12",rest:"60–90 sec",tempo:"Controlled",rpe:"RPE 6–7 · stop before form changes",instruction:"Record a repeatable working load and how the second set feels."};
-  if (cardio) return {sets:"1",reps:"8–12 min",rest:"As needed",tempo:"Even pace",rpe:"RPE 5–6 · able to speak in short sentences",instruction:"Use a familiar available machine and record the pace, level, distance, or minutes in the note."};
-  if (domain === "power") return {sets:"3",reps:"3–5 crisp reps",rest:"75–120 sec",tempo:"Fast with control",rpe:"Stop before speed drops",instruction:"Use low fatigue. Quality and landing/control matter more than output."};
-  if (domain === "recovery") return {sets:"2",reps:"6–8 each side or 30 sec",rest:"30–45 sec",tempo:"Slow and comfortable",rpe:"Easy",instruction:"Record comfortable range and confidence; no stretching through pain."};
-  return {sets:"2",reps:bodyweight ? "6–10 controlled reps" : "6–8",rest:"60 sec",tempo:"Controlled",rpe:"RPE 5–6",instruction:"Use the largest pain-free range you can control confidently."};
+  if (domain === "strength") return {sets:"3",reps:"5–8",rest:"90–120 sec",tempo:"Controlled",rir:[3,4], reserve:true, note:"",instruction:"Use a familiar, pain-free load. This is not a max test."};
+  if (domain === "volume") return {sets:"2",reps:"8–12",rest:"60–90 sec",tempo:"Controlled",rir:[3,4], reserve:false, note:"stop before form changes",instruction:"Record a repeatable working load and how the second set feels."};
+  if (cardio) return {sets:"1",reps:"8–12 min",rest:"As needed",tempo:"Even pace",rir:[4,5], reserve:false, note:"able to speak in short sentences",instruction:"Use a familiar available machine and record the pace, level, distance, or minutes in the note."};
+  if (domain === "power") return {sets:"3",reps:"3–5 crisp reps",rest:"75–120 sec",tempo:"Fast with control",rir:[3,4], reserve:false, note:"stop before speed drops",instruction:"Use low fatigue. Quality and landing/control matter more than output."};
+  if (domain === "recovery") return {sets:"2",reps:"6–8 each side or 30 sec",rest:"30–45 sec",tempo:"Slow and comfortable",rir:[6,7], reserve:false, note:"easy throughout",instruction:"Record comfortable range and confidence; no stretching through pain."};
+  return {sets:"2",reps:bodyweight ? "6–10 controlled reps" : "6–8",rest:"60 sec",tempo:"Controlled",rir:[4,5], reserve:false, note:"",instruction:"Use the largest pain-free range you can control confidently."};
 }
 function baselineCandidateForDomain(session,domain) {
   const blocks = session && session.blocks || [], ordered = {
@@ -344,7 +363,7 @@ function baselineCandidateForDomain(session,domain) {
 function baselineLibraryCandidate(spec,domain,used) {
   const pool = eligibleFor(spec).filter((exercise) => !used.has(exercise.name) && exercise.finisher !== true);
   const test = {
-    movement:(exercise) => ["squat","hinge","lunge","h_push","v_push","h_pull","v_pull","carry","core","mobility"].includes(exercise.pattern) && Number(exercise.exp || 1) <= Math.min(2,Number(spec.experience || 1)),
+    movement:(exercise) => ["squat","hinge","lunge","h_push","v_push","h_pull","v_pull","carry","core","mobility"].includes(exercise.pattern) && Number(exercise.exp || 1) <= Math.min(2,experienceKey(spec)),
     strength:(exercise) => isPrimaryAnchor(exercise),
     volume:(exercise) => ["squat","hinge","lunge","h_push","v_push","h_pull","v_pull"].includes(exercise.pattern),
     conditioning:(exercise) => exercise.pattern === "conditioning" || exercise.region === "cardio",
@@ -481,7 +500,7 @@ function attachMajorLiftCalibration(days,setup,planId,limit) {
 }
 function programSetupSnapshot(selectedProfile) {
   const cardioModes = normalizeCardioPreferences(programCardioModes), programMode = syncProgramMode(true);
-  const setup = {client:byId("programClient").value.trim() || selectedProfile && selectedProfile.name || "Client",goal:byId("programGoal").value,secondaryGoal:byId("programSecondaryGoal").value,experience:Number(byId("programExp").value),age:Math.max(18,Math.min(90,Math.round(numberFrom("programAge",30)))),days:Number(byId("programDays").value),weeks:programMode === "starter" ? 3 : Number(byId("programWeeks").value),programMode,starter:programMode === "starter",minutes:Number(byId("programMinutes").value),focus:byId("programFocus").value,trainingStyle:byId("programStyle").value || "auto",cardioMode:cardioModes[0],cardioModes,injuries:[...programFilters.injuries],zones:[...programFilters.zones],profileId:selectedProfile && selectedProfile.id || "",trainingPhase:selectedProfile && selectedProfile.trainingPhase || "general",phaseStartedAt:selectedProfile && selectedProfile.phaseStartedAt || "",availableDays:selectedProfile && selectedProfile.availableDays || Number(byId("programDays").value),sport:selectedProfile && selectedProfile.sport || "",sportSchedule:selectedProfile && selectedProfile.sportSchedule || "",competitionDate:selectedProfile && selectedProfile.competitionDate || "",exercisePreferences:{...(selectedProfile && selectedProfile.exercisePreferences || {})},exercisePrescriptions:{...(selectedProfile && selectedProfile.exercisePrescriptions || {})},exerciseSubstitutions:{...(selectedProfile && selectedProfile.exerciseSubstitutions || {})},limitationAssessments:{...(selectedProfile && selectedProfile.limitationAssessments || {})},phaseCompoundAnchors:{...(selectedProfile && selectedProfile.phaseCompoundAnchors || {})},readinessTrend:readinessTrendContext(selectedProfile),baselineContext:selectedProfile ? baselineGeneratorContext(selectedProfile) : null,templateId:loadedProgramTemplate && loadedProgramTemplate.id || "",templateTitle:loadedProgramTemplate && loadedProgramTemplate.title || ""};
+  const setup = {client:byId("programClient").value.trim() || selectedProfile && selectedProfile.name || "Client",goal:byId("programGoal").value,secondaryGoal:byId("programSecondaryGoal").value,experience:Number(byId("programExp").value) || 1,age:Math.max(18,Math.min(90,Math.round(numberFrom("programAge",30)))),days:Number(byId("programDays").value),weeks:programMode === "starter" ? 3 : Number(byId("programWeeks").value),programMode,starter:programMode === "starter",minutes:Number(byId("programMinutes").value),focus:byId("programFocus").value,trainingStyle:byId("programStyle").value || "auto",cardioMode:cardioModes[0],cardioModes,injuries:[...programFilters.injuries],zones:[...programFilters.zones],profileId:selectedProfile && selectedProfile.id || "",trainingPhase:selectedProfile && selectedProfile.trainingPhase || "general",phaseStartedAt:selectedProfile && selectedProfile.phaseStartedAt || "",availableDays:selectedProfile && selectedProfile.availableDays || Number(byId("programDays").value),sport:selectedProfile && selectedProfile.sport || "",sportSchedule:selectedProfile && selectedProfile.sportSchedule || "",competitionDate:selectedProfile && selectedProfile.competitionDate || "",exercisePreferences:{...(selectedProfile && selectedProfile.exercisePreferences || {})},exercisePrescriptions:{...(selectedProfile && selectedProfile.exercisePrescriptions || {})},exerciseSubstitutions:{...(selectedProfile && selectedProfile.exerciseSubstitutions || {})},limitationAssessments:{...(selectedProfile && selectedProfile.limitationAssessments || {})},phaseCompoundAnchors:{...(selectedProfile && selectedProfile.phaseCompoundAnchors || {})},readinessTrend:readinessTrendContext(selectedProfile),baselineContext:selectedProfile ? baselineGeneratorContext(selectedProfile) : null,templateId:loadedProgramTemplate && loadedProgramTemplate.id || "",templateTitle:loadedProgramTemplate && loadedProgramTemplate.title || ""};
   setup.goals = [setup.goal,setup.secondaryGoal].filter((goal,index,list) => goal && list.indexOf(goal) === index).slice(0,2); return setup;
 }
 function applyProgramDayDefaults(program,profile) {
@@ -501,7 +520,7 @@ function generateCalibrationProgram() {
   const setup = programSetupSnapshot(profile), required = baselineRequiredDomains({...profile,goals:setup.goals});
   const outstanding = nextCalibrationDomains({...profile,goals:setup.goals},2), sessionDomains = outstanding.length ? outstanding : required.slice(0,2);
   const weeklyDays = 1, schedule = [sessionDomains], split = routeProgramSplit({...setup,days:1}), planId = "baseline-" + profile.id + "-" + Date.now(), seed = Math.floor(Date.now() / 1000) % 100000;
-  const calibrationPhase = {setDelta:-1,rpe:"RPE 6–7 · leave 3–4 reps",deload:false};
+  const calibrationPhase = {setDelta:-1,rirShift:1,rir:[3,4],reserve:true,note:"",deload:false};
   const days = split.map((day,index) => {
     const domains = schedule[index] || [], supportSession = domains.length === 0;
     const sessionSpec = {...setup,client:profile.name,profileId:profile.id,goals:setup.goals,muscles:day.muscles || [],optionIndex:Number.isFinite(Number(day.optionIndex)) ? Number(day.optionIndex) : index % 3,baselineContext:null,baselineMode:true};
@@ -514,7 +533,7 @@ function generateCalibrationProgram() {
   });
   const majorLiftAnchors = attachMajorLiftCalibration(days,setup,planId,1);
   days.forEach((day) => { finalizeGeneratedSession(day.session); });
-  const phase = {name:"Establish starting points",setDelta:-1,rpe:"Submaximal · leave 3–4 reps",directive:"Run this workout at conservative effort. Only the clearly marked anchors collect baseline evidence; everything else builds familiarity without extra testing. Build the next workout once this one has been completed and reviewed."};
+  const phase = {name:"Establish starting points",setDelta:-1,rir:[3,4], reserve:true, note:"this is not a test",directive:"Run this workout at conservative effort. Only the clearly marked anchors collect baseline evidence; everything else builds familiarity without extra testing. Build the next workout once this one has been completed and reviewed."};
   setup.days = weeklyDays; setup.weeks = 1; setup.programMode = "calibration"; setup.starter = false; setup.baselineRequiredDomains = required; setup.baselinePlanId = planId; setup.calibrationAnchorSessions = Math.max(schedule.length,majorLiftAnchors ? Math.min(weeklyDays,2) : 0); setup.majorLiftCalibrationAnchors = majorLiftAnchors;
   currentProgram = applyProgramDayDefaults({setup,weeks:[{number:1,phase,reviewRequired:false,days}],calibration:true,baselinePlanId:planId,createdAt:new Date().toISOString(),lifecycle:"draft",versionNumber:1,versions:[],approval:{status:"draft",required:true}},profile);
   profile.baseline = {...(profile.baseline || {}),version:BASELINE_VERSION,status:"planned",planId,goals:setup.goals,requiredDomains:required,plannedSessions:schedule.length,plannedWeekDays:weeklyDays,plannedAt:new Date().toISOString()}; profile.updatedAt = new Date().toISOString();
@@ -586,7 +605,7 @@ function generateProgram() {
     client: byId("programClient").value.trim() || "Client",
     goal: byId("programGoal").value,
     secondaryGoal: byId("programSecondaryGoal").value,
-    experience: Number(byId("programExp").value),
+    experience: Number(byId("programExp").value) || 1,
     age: Math.max(18, Math.min(90, Math.round(numberFrom("programAge", 30)))),
     days: Number(byId("programDays").value),
     weeks: (programMode === "starter" || programMode === "return") ? 3 : Number(byId("programWeeks").value),
@@ -815,10 +834,10 @@ function programReworkTargetMuscles(session,state) {
 function programReworkBlockTemplate(key,session) {
   const prescription = session.prescription || {};
   const templates = {
-    strength:{key:"strength",title:"Primary lift",rx:{sets:prescription.sets || "3",reps:prescription.reps || "6–10",rest:prescription.rest || "90–120 sec",tempo:prescription.tempo || "Controlled",rpe:prescription.rpe || "RPE 7"}},
-    accessory:{key:"accessory",title:"Accessory work",rx:{sets:"3",reps:"8–12",rest:"60–75 sec",tempo:"Controlled",rpe:"RPE 7–8"}},
-    core:{key:"core",title:"Core support",rx:{sets:"3",reps:"8–12 or 30 sec",rest:"45–60 sec",tempo:"Controlled",rpe:"2–3 reps left"}},
-    conditioning:{key:"conditioning",title:"Conditioning",rx:{sets:"1",reps:"8–15 min",rest:"As needed",tempo:"Purposeful pace",rpe:"RPE 6–8"}},
+    strength:{key:"strength",title:"Primary lift",rx:{sets:prescription.sets || "3",reps:prescription.reps || "6–10",rest:prescription.rest || "90–120 sec",tempo:prescription.tempo || "Controlled",rir:prescription.rir || [3,3], reserve:prescription.reserve, note:prescription.note}},
+    accessory:{key:"accessory",title:"Accessory work",rx:{sets:"3",reps:"8–12",rest:"60–75 sec",tempo:"Controlled",rir:[2,3], reserve:true, note:""}},
+    core:{key:"core",title:"Core support",rx:{sets:"3",reps:"8–12 or 30 sec",rest:"45–60 sec",tempo:"Controlled",rir:[2,3], reserve:true, note:""}},
+    conditioning:{key:"conditioning",title:"Conditioning",rx:{sets:"1",reps:"8–15 min",rest:"As needed",tempo:"Purposeful pace",rir:[2,4], reserve:false, note:""}},
   };
   return {...templates[key],items:[],groups:[]};
 }
@@ -829,7 +848,7 @@ function programReworkCandidate(session,block,area,seed,excludedAreas) {
   if (area === "conditioning") pool = pool.filter((exercise) => exercise.pattern === "conditioning" || exercise.region === "cardio");
   if (block.key === "strength") pool = pool.filter((exercise) => isPrimaryAnchor(exercise));
   else if (!["conditioning","core"].includes(block.key)) pool = pool.filter((exercise) => exercise.finisher !== true && !["mobility","conditioning"].includes(exercise.pattern));
-  return biasSort(pool,session.spec.muscles || [],makeRng(seed || 1),session.spec.experience,[])[0] || null;
+  return biasSort(pool,session.spec.muscles || [],makeRng(seed || 1),experienceKey(session.spec),[])[0] || null;
 }
 function regenerateProgramSessionByAreas(oldSession,phase,state,seed) {
   const excludedAnchors = (oldSession.blocks || []).flatMap((block) => block.items || []).filter((exercise) => exercise.baselineRequired && programReworkMatchesAny(exercise,state.exclude));
@@ -838,7 +857,7 @@ function regenerateProgramSessionByAreas(oldSession,phase,state,seed) {
   const spec = {...(oldSession.spec || {}),muscles:targetMuscles,optionIndex:(Number(oldSession.spec && oldSession.spec.optionIndex || 0) + 1) % 3};
   if (addConditioning && oldRoute === "resistance") spec.trainingStyle = "mixed";
   let session = buildBlendedSession(spec,seed);
-  session = progressSession(session,phase || {setDelta:0,rpe:"RPE 7–8",deload:false});
+  session = progressSession(session,phase || {setDelta:0,rirShift:0,rpe:"RPE 7–8",deload:false});
   const keepPrimary = byId("programReworkPrimary") ? byId("programReworkPrimary").value === "keep" : true;
   const oldByKey = new Map((oldSession.blocks || []).map((block) => [block.key,block]));
   session.blocks.forEach((block) => {
@@ -851,7 +870,7 @@ function regenerateProgramSessionByAreas(oldSession,phase,state,seed) {
     let guard = 0;
     while (block.items.length < desiredCount && guard++ < 12) {
       const choices = candidatesFor(session,block,null).filter((exercise) => !programReworkMatchesAny(exercise,state.exclude));
-      const chosen = biasSort(choices,spec.muscles || [],makeRng(seed + guard * 131),spec.experience,emphasisOf(block.items))[0];
+      const chosen = biasSort(choices,spec.muscles || [],makeRng(seed + guard * 131),experienceKey(spec),emphasisOf(block.items))[0];
       if (!chosen || block.items.some((exercise) => exercise.name === chosen.name)) break;
       block.items.push({...chosen,rx:{...(block.rx || chosen.rx || {})}});
     }

@@ -1,6 +1,6 @@
-const CACHE_NAME = "fit4life-shell-2026-12-01-v185-release1c";
+const CACHE_NAME = "fit4life-shell-2026-12-02-v187-programming";
 const SUPABASE_SDK = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.9";
-const ASSET_VERSION = "20261201-v185-release1c";
+const ASSET_VERSION = "20261202-v187-programming";
 const SHELL = [
   "/",
   "/index.html",

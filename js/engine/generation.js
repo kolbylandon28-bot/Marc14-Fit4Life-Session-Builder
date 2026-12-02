@@ -26,10 +26,12 @@ function applyCoachAdjustmentToSession(session) {
   if (adjustment.action === "reduce") {
     session.blocks.forEach((block) => {
       if (["warmup","mobility","primer"].includes(block.key)) return;
-      block.rx.sets = adjustSetCount(block.rx.sets,-1); block.rx.rpe = "Cap at RPE 7";
-      block.items.forEach((exercise) => { exercise.rx = { ...(exercise.rx || block.rx), sets:adjustSetCount(exercise.rx && exercise.rx.sets || block.rx.sets,-1), rpe:"Cap at RPE 7" }; });
+      block.rx.sets = adjustSetCount(block.rx.sets,-1);
+      Object.assign(block.rx, holdEffortBack(block.rx, 3, "coach capped the demand"));
+      block.items.forEach((exercise) => { exercise.rx = holdEffortBack({ ...(exercise.rx || block.rx), sets:adjustSetCount(exercise.rx && exercise.rx.sets || block.rx.sets,-1) }, 3, "coach capped the demand"); });
     });
-    session.prescription.sets = adjustSetCount(session.prescription.sets,-1); session.prescription.rpe = "Cap at RPE 7";
+    session.prescription.sets = adjustSetCount(session.prescription.sets,-1);
+    Object.assign(session.prescription, holdEffortBack(session.prescription, 3, "coach capped the demand"));
   }
   session.rationale = (labels[adjustment.action] || "Coach-reviewed next-session direction.") + (adjustment.note ? " Trainer note: " + adjustment.note : "") + " " + session.rationale; return session;
 }
@@ -77,7 +79,7 @@ function distinctPrimaryLifts(options) {
           && (!pp || !pushPull(exercise) || pushPull(exercise) === pp)
           && (!area || bodyArea(exercise) === area || bodyArea(exercise) === "mixed"));
         if (alternatives.length) {
-          const ranked = biasSort(alternatives,ref.session.spec.muscles || [],makeRng(option.seed + ref.index + 17),ref.session.spec.experience,emphasisOf(ref.block.items)).sort((a,b) => primaryAnchorRank(b,spec,true) - primaryAnchorRank(a,spec,true));
+          const ranked = biasSort(alternatives,ref.session.spec.muscles || [],makeRng(option.seed + ref.index + 17),experienceKey(ref.session.spec),emphasisOf(ref.block.items)).sort((a,b) => primaryAnchorRank(b,spec,true) - primaryAnchorRank(a,spec,true));
           const chosen = ranked[0], existing = ref.session.blocks.flatMap((block) => block.items.map((exercise,index) => ({ block,exercise,index }))).find((item) => item.exercise.name === chosen.name);
           if (existing) replaceExercise(existing.block,existing.index,ref.exercise);
           replaceExercise(ref.block,ref.index,chosen);
@@ -154,7 +156,7 @@ function generate() {
   document.getElementById("output").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 function manualWorkoutPrescription(spec) {
-  const base = RX_TABLE[spec.goal][spec.experience], aged = ageAdjustRx(base,spec.age,spec.goal), time = TIME_PROFILE[spec.minutes] || TIME_PROFILE[60];
+  const base = goalRx(spec.goal, spec), aged = ageAdjustRx(base,spec.age,spec.goal), time = TIME_PROFILE[spec.minutes] || TIME_PROFILE[60];
   const main = { ...aged, sets:Math.max(2,aged.sets + time.setDelta), rest:scaleRest(aged.rest,time.restScale) };
   return { main, prescription:{ sets:String(main.sets), reps:main.reps, rest:main.rest, tempo:TEMPO_BY_GOAL[spec.goal], rpe:main.rpe }, time };
 }

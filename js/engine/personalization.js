@@ -91,7 +91,13 @@ function baselineGeneratorContext(profile) {
     averageConfidence:confidence.length ? confidence.reduce((a,b) => a + b,0) / confidence.length : null,
     averageRpe:effort.length ? effort.reduce((a,b) => a + b,0) / effort.length : null,
     maxPain:pain.length ? Math.max(...pain) : 0,
-    lowTolerance:(effort.length && effort.reduce((a,b) => a + b,0) / effort.length >= 8.5) || (confidence.length && confidence.reduce((a,b) => a + b,0) / confidence.length < 2.5) || (pain.length && Math.max(...pain) > 0),
+    /* Pain used to sit inside lowTolerance, whose only effect is fewer sets and less
+       effort. So the engine's answer to "this hurt" was to prescribe the SAME
+       movement again, slightly easier. Pain should change WHICH movement, not how
+       hard it is, so it comes out as its own flag for the filter to act on. */
+    lowTolerance:(effort.length && effort.reduce((a,b) => a + b,0) / effort.length >= 8.5) || (confidence.length && confidence.reduce((a,b) => a + b,0) / confidence.length < 2.5),
+    painFlag:Boolean(pain.length && Math.max(...pain) > 0),
+    painfulExercises:[...new Set(entries.filter((entry) => Number(entry.data.baselinePain) > 0).map((entry) => entry.label))],
   };
 }
 function applyBaselinePersonalization(session) {
@@ -102,10 +108,31 @@ function applyBaselinePersonalization(session) {
     if (context.lowTolerance && !["warmup","primer","mobility","conditioning"].includes(block.key)) {
       const originalBlockSets = block.rx.sets;
       block.rx.sets = adjustSetCount(block.rx.sets,-1);
-      block.items.forEach((exercise) => { const priorSets = exercise.rx && exercise.rx.sets || originalBlockSets; exercise.rx = { ...(exercise.rx || block.rx),sets:adjustSetCount(priorSets,-1),rpe:"RPE 6–7 · preserve clean reps" }; });
+      Object.assign(block.rx, holdEffortBack(block.rx, 3, "preserve clean reps"));
+      block.items.forEach((exercise) => { const priorSets = exercise.rx && exercise.rx.sets || originalBlockSets; exercise.rx = holdEffortBack({ ...(exercise.rx || block.rx),sets:adjustSetCount(priorSets,-1) }, 3, "preserve clean reps"); });
     }
     block.items.forEach((exercise) => { if (known.has(exercise.name)) { exercise.baselineMatched = true; exercise.baselineNote = "Starting guidance is supported by coach-verified calibration history."; matched.push(exercise.name); } });
   });
+  /* A movement that was logged as painful is taken out rather than made lighter.
+     Warm-ups and mobility are left alone: those are often what makes it tolerable. */
+  const painful = new Set(context.painfulExercises || []);
+  if (context.painFlag && painful.size) {
+    const pulled = [];
+    (session.blocks || []).forEach((block) => {
+      if (["warmup", "primer", "mobility"].includes(block.key)) return;
+      const keep = (block.items || []).filter((exercise) => !painful.has(exercise.name));
+      if (keep.length !== (block.items || []).length) {
+        (block.items || []).forEach((exercise) => { if (painful.has(exercise.name)) pulled.push(exercise.name); });
+        block.items = keep;
+        block.groups = keep.map((exercise) => ({ type: "straight", items: [exercise] }));
+      }
+    });
+    if (pulled.length) {
+      session.painFiltered = [...new Set(pulled)];
+      session.rationale = "Removed for a reported pain response, not made lighter: " +
+        session.painFiltered.join(", ") + ". A replacement must stay pain-free. " + (session.rationale || "");
+    }
+  }
   session.baselineTranslation = {verifiedAt:context.verifiedAt,matchedExercises:[...new Set(matched)],volumeAdjusted:Boolean(context.lowTolerance),confidence:context.averageConfidence};
   session.rationale = "Baseline translation: " + (matched.length ? "familiar calibrated movements are reused where they fit" : "verified effort and tolerance guide the initial prescription") + (context.lowTolerance ? ", with conservative opening volume" : ", with standard opening volume") + ". " + session.rationale;
   return session;
@@ -186,7 +213,10 @@ const CAUTION_TEXT = {
   nosupine: "No exercises lying flat on your back.",
   noprone: "No exercises lying face down, including planks.",
   nostraining: "Nothing that makes you hold your breath and strain - the effort stays moderate.",
-  lowintensity: "Everything stays light and easy for now."
+  /* The prescription keeps the LOAD and lowers the EFFORT. "Everything stays light"
+     told the client to drop the weight, which is the one thing that protects their
+     muscle and their bone. */
+  lowintensity: "No jumping, landing or fast explosive work, and every set stops well short of hard. The weights themselves do not get lighter \u2014 keeping load on the bar is what protects your muscle and your bone."
 };
 
 let state = {

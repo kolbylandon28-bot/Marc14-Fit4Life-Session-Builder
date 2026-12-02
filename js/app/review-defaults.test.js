@@ -59,10 +59,18 @@ t("the hard-session test will not call a blank energy exhausted",
   /review\.energy != null && Number\(review\.energy\) <= 2/.test(programApp), true);
 t("the reduce rule will not either",
   /review\.energy != null && Number\(review\.energy\) <= 2/.test(readiness), true);
+/* forms.js now routes every score through a num() reader that rejects null, "" and
+   NaN alike. That is strictly stronger than the `!= null` guard this used to pin:
+   "" is not null, so Number("") === 0 slipped past the old spelling and a blank
+   answer still read as exhausted. Assert the property, not the wording. */
 t("the readiness cause list will not either",
-  /data\.energy != null && Number\(data\.energy\) <= 2/.test(forms), true);
+  /num\(data\.energy\) != null && num\(data\.energy\) <= 2/.test(forms), true);
+t("forms.js rejects blank, null and NaN with one reader",
+  /const num = \(v\) => \{ const n = Number\(v\); return v == null \|\| v === ""/.test(forms), true);
 t("no unguarded energy comparison survives anywhere",
   /(?<!!= null && )Number\((review|data)\.energy\) <= 2/.test(programApp + readiness + forms), false);
+t("no score in forms.js is compared without a presence check",
+  (forms.match(/Number\((data|item)\.[a-zA-Z]+\) *(<=|>=)/g) || []), []);
 t("the comfortable-session rule needs a real difficulty",
   /review\.difficulty != null && review\.difficulty <= 6/.test(readiness), true);
 

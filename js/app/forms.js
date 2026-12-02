@@ -345,31 +345,41 @@ function readinessTrendContext(profile) {
   const cutoff = Date.now() - 14 * 86400000;
   const readiness = loadProgress().filter((entry) => entry.type === "readiness" && progressEntryBelongsToClient(entry,profile) && new Date(entry.date || 0).getTime() >= cutoff);
   const workouts = loadProgress().filter((entry) => entry.type === "workout" && entry.data && progressEntryBelongsToClient(entry,profile) && new Date(entry.date || 0).getTime() >= cutoff);
-  const pulses = checkInsForProfile(profile.id).filter((item) => item.reviewType === "recovery_24_48" && new Date(item.createdAt || item.date || 0).getTime() >= cutoff);
+  /* Weekly reviews were excluded, so a client who only ever fills in the weekly form
+     had no readiness trend at all and never triggered a reduction. */
+  const pulses = checkInsForProfile(profile.id).filter((item) => ["recovery_24_48","weekly"].includes(item.reviewType) && new Date(item.createdAt || item.date || 0).getTime() >= cutoff);
   const causeCount = {}, addCause = (key) => { causeCount[key] = (causeCount[key] || 0) + 1; };
+  /* Number(null) and Number("") are both 0, so every "<= 2" test below used to read an
+     ABSENT answer as the worst possible one. A `!= null` guard does not help: "" is
+     not null. One reader, used everywhere a score is compared. */
+  const num = (v) => { const n = Number(v); return v == null || v === "" || !Number.isFinite(n) ? null : n; };
   let severe = 0, moderate = 0;
   readiness.forEach((entry) => {
     const data = entry.data || {}, score = Number(data.score != null ? data.score : parseInt(entry.value,10));
     if (score < 50) severe += 1; else if (score < 70) moderate += 1;
-    if (Number(data.sleep) <= 2) addCause("sleep");
-    if (data.energy != null && Number(data.energy) <= 2) addCause("energy");
-    if (Number(data.soreness) >= 4) addCause("soreness");
-    if (Number(data.stress) >= 4) addCause("stress");
+    if (num(data.sleep) != null && num(data.sleep) <= 2) addCause("sleep");
+    if (num(data.energy) != null && num(data.energy) <= 2) addCause("energy");
+    if (num(data.soreness) != null && num(data.soreness) >= 4) addCause("soreness");
+    if (num(data.stress) != null && num(data.stress) >= 4) addCause("stress");
     if (Number(data.pain) > 0) addCause("pain");
     if (data.illness && data.illness !== "none") addCause("illness");
   });
   workouts.forEach((entry) => {
-    const data = entry.data || {}, hard = Number(data.difficulty) >= 9 || (data.energy != null && Number(data.energy) <= 2) || ["changed","stopped"].includes(data.pain);
-    if (hard) severe += 1; else if (Number(data.difficulty) >= 8 || data.completion === "most") moderate += 1;
-    if (data.energy != null && Number(data.energy) <= 2) addCause("energy");
-    if (Number(data.difficulty) >= 8) addCause("workout demand");
+    const data = entry.data || {}, hard = num(data.difficulty) >= 9 || (num(data.energy) != null && num(data.energy) <= 2) || ["changed","stopped"].includes(data.pain);
+    if (hard) severe += 1; else if (num(data.difficulty) >= 8 || data.completion === "most") moderate += 1;
+    if (num(data.energy) != null && num(data.energy) <= 2) addCause("energy");
+    if (num(data.difficulty) >= 8) addCause("workout demand");
     if (data.pain && data.pain !== "none") addCause("pain");
   });
   pulses.forEach((item) => {
-    const hard = Number(item.recovery) <= 2 || Number(item.pain) >= 2 || item.nextSessionReadiness === "no";
-    if (hard) severe += 1; else if (Number(item.soreness) >= 4 || Number(item.recovery) === 3 || item.nextSessionReadiness === "unsure") moderate += 1;
-    if (Number(item.soreness) >= 4) addCause("soreness");
-    if (Number(item.recovery) <= 2) addCause("recovery");
+    /* Every one of these read a field that may be absent. Number(null) and Number("")
+       are both 0, and 0 <= 2 is true, so a weekly review that simply has no recovery
+       field would have counted as SEVERE the moment weekly reviews were let in. */
+    const recovery = num(item.recovery), painLevel = num(item.pain), soreness = num(item.soreness);
+    const hard = (recovery != null && recovery <= 2) || (painLevel != null && painLevel >= 2) || item.nextSessionReadiness === "no";
+    if (hard) severe += 1; else if ((soreness != null && soreness >= 4) || recovery === 3 || item.nextSessionReadiness === "unsure") moderate += 1;
+    if (soreness != null && soreness >= 4) addCause("soreness");
+    if (recovery != null && recovery <= 2) addCause("recovery");
     if (Number(item.pain) > 0) addCause("pain");
   });
   const evidenceCount = readiness.length + workouts.length + pulses.length;
@@ -392,11 +402,11 @@ function applyReadinessTrendToSession(session) {
     const strengthAnchor = block.key === "strength";
     const delta = reduce || !strengthAnchor ? -1 : 0;
     if (delta) {
-      block.rx = {...block.rx,sets:adjustSetCount(block.rx && block.rx.sets || "1",delta),rpe:"Cap at RPE 7"};
-      block.items.forEach((exercise) => { exercise.rx = {...(exercise.rx || block.rx),sets:adjustSetCount(exercise.rx && exercise.rx.sets || block.rx.sets,delta),rpe:"Cap at RPE 7"}; });
+      block.rx = holdEffortBack({...block.rx,sets:adjustSetCount(block.rx && block.rx.sets || "1",delta)},3,"held back on a 14-day readiness trend");
+      block.items.forEach((exercise) => { exercise.rx = holdEffortBack({...(exercise.rx || block.rx),sets:adjustSetCount(exercise.rx && exercise.rx.sets || block.rx.sets,delta)},3,"held back on a 14-day readiness trend"); });
     } else {
-      block.rx = {...block.rx,rpe:"Cap at RPE 8"};
-      block.items.forEach((exercise) => { exercise.rx = {...(exercise.rx || block.rx),rpe:"Cap at RPE 8"}; });
+      block.rx = holdEffortBack(block.rx,2,"held back on a 14-day readiness trend");
+      block.items.forEach((exercise) => { exercise.rx = holdEffortBack(exercise.rx || block.rx,2,"held back on a 14-day readiness trend"); });
     }
   });
   session.readinessTrend = JSON.parse(JSON.stringify(trend));

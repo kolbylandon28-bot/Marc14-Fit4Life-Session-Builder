@@ -12,8 +12,8 @@ function buildSession(spec, seed) {
   const tpEarly = TIME_PROFILE[spec.minutes] || TIME_PROFILE[60];
   const warmupMin = 5 + prof.warmupBonus * 2;
   const availMin = spec.minutes - warmupMin;
-  const setsEst = Math.max(2, RX_TABLE[spec.goal][spec.experience].sets + tpEarly.setDelta);
-  const restMin = restToMinutes(scaleRest(RX_TABLE[spec.goal][spec.experience].rest, tpEarly.restScale));
+  const setsEst = Math.max(2, goalRx(spec.goal, spec).sets + tpEarly.setDelta);
+  const restMin = restToMinutes(scaleRest(goalRx(spec.goal, spec).rest, tpEarly.restScale));
   const perSetMin = 0.6 + restMin;                       // ~35s of work + rest
   const perExerciseMin = setsEst * perSetMin;
   const clockSlots = Math.max(2, Math.floor(availMin / perExerciseMin));
@@ -22,7 +22,7 @@ function buildSession(spec, seed) {
   // Beginners improve faster from a small number of repeatable movements than
   // from a crowded exercise list. Preserve the session clock for coaching,
   // setup, and technique instead of filling every possible slot.
-  if (spec.experience === 1) {
+  if (experienceKey(spec) === 1) {
     const beginnerCaps = { 30: 3, 45: 4, 60: 5, 90: 7 };
     slotBudget = Math.min(slotBudget, beginnerCaps[spec.minutes] || 5);
   }
@@ -37,8 +37,10 @@ function buildSession(spec, seed) {
   const blocks = buildBlocks(spec, pool, rng, slotBudget);
 
   // Prescription: goal x experience, then age-adjusted, then TIME-adjusted.
-  const baseRx = RX_TABLE[spec.goal][spec.experience];
-  const ageRx = ageAdjustRx(baseRx, spec.age, spec.goal);
+  const baseRx = goalRx(spec.goal, spec);
+  /* A limitation that caps effort has to land before the block prescriptions derive
+     from it, or every block would need to re-apply it. */
+  const ageRx = applyLimitationRxCaps(ageAdjustRx(baseRx, spec.age, spec.goal), spec.limitations);
   const tp = TIME_PROFILE[spec.minutes] || TIME_PROFILE[60];
   const mainRx = {
     ...ageRx,
@@ -50,6 +52,13 @@ function buildSession(spec, seed) {
     reps: mainRx.reps,
     rest: mainRx.rest,
     tempo: TEMPO_BY_GOAL[spec.goal],
+    rir: mainRx.rir,
+    reserve: mainRx.reserve,
+    note: mainRx.note,
+    rirFloor: mainRx.rirFloor,
+    /* The session-level prescription IS the main lift, so it keeps the resistance ceiling.
+       Per-block exemption for aerobic work lives in blockRx via NO_CEILING_BLOCKS. */
+    rirCeiling: spec.goal === "recovery" ? undefined : WORKING_RIR_MAX,
     rpe: mainRx.rpe,
   };
 
@@ -62,10 +71,19 @@ function buildSession(spec, seed) {
        that value was already scaled above. Scaling it twice put a 1 min rest on a heavy
        barbell squat at 30 minutes, and left the trainer's card saying 2 min while the
        client's own row said 1. */
-    const alreadyScaled = raw.rest === mainRx.rest;
-    b.rx = { ...raw, rest: alreadyScaled ? raw.rest : scaleRest(raw.rest, tp.restScale) };
+    /* Rest between explosive sets is a quality variable, not slack on the clock.
+       At 30 minutes the time scaler turned a depth jump's "60-90 sec (full quality)"
+       into "40-65 sec (full quality)", which is not enough to land well. */
+    const noCompress = ["power", "plyo"].includes(b.key);
+    const alreadyScaled = raw.rest === mainRx.rest || noCompress;
+    /* finisherRx and mixedConditioningPrescription bypass blockRx, so the effort
+       text is stamped here where every path meets. */
+    b.rx = withEffortText({ ...raw, rest: alreadyScaled ? raw.rest : scaleRest(raw.rest, tp.restScale) });
     // clone so we never mutate the shared LIBRARY objects
-    b.items = b.items.map((ex) => Object.assign({}, ex, { rx:ex.warmupRx ? { ...ex.warmupRx } : { ...b.rx } }));
+    /* A warm-up stage overrides sets/reps/rest but INHERITS the block's effort.
+       Replacing the whole rx left every warm-up item with no effort at all, which
+       the client's card rendered as "Coach set". */
+    b.items = b.items.map((ex) => Object.assign({}, ex, { rx:ex.warmupRx ? withEffortText({ ...b.rx, ...ex.warmupRx }) : { ...b.rx } }));
   });
 
   // Superset grouping: ONLY for blocks meant to be paired, and only where the
@@ -108,15 +126,16 @@ function buildSession(spec, seed) {
   }
 
   // Experience note so the trainer sees why it looks the way it does
-  const expNote = spec.experience === 3
+  const specXp = experienceKey(spec);
+  const expNote = specXp === 3
     ? " Advanced variations prioritized."
-    : spec.experience === 1 ? " Foundational variations prioritized to build technique." : "";
+    : specXp === 1 ? " Foundational variations prioritized to build technique." : "";
 
   const injuryNote = (spec.injuries && spec.injuries.length)
     ? " Movements that stress the " + spec.injuries.map((t) => INJURY_LABELS[t].toLowerCase()).join(", ") + " are filtered out."
     : "";
   const timeNote = tp.note ? " " + tp.note : "";
-  const trainerPatternNote = spec.experience === 1
+  const trainerPatternNote = specXp === 1
     ? " The plan stays intentionally simple: practice the primary patterns, prioritize form and repeatable reps, then use a short supporting block."
     : " The session moves from specific preparation into a clear primary lift emphasis, then supporting work; pairings are used only when they improve flow without weakening the main work.";
   const route = resolvedTrainingRoute(spec);
@@ -126,7 +145,7 @@ function buildSession(spec, seed) {
     : route === "mobility" ? " This is a mobility-only route with no hard conditioning requirement."
     : "";
   const architectureNote = spec.optionIndex == null ? "" : " This option uses the " + optionArchitecture.title.toLowerCase() + " layout: " + optionArchitecture.description;
-  const needsProgressiveRamp = spec.experience >= 2 && blocks.some((block) => block.key === "strength" && block.items.some((exercise) => ["rack","platform"].includes(exercise.zone)));
+  const needsProgressiveRamp = specXp >= 2 && blocks.some((block) => block.key === "strength" && block.items.some((exercise) => ["rack","platform"].includes(exercise.zone)));
   const rampNote = needsProgressiveRamp ? " Use brief progressive ramp sets before the first loaded primary lift, adding load without tiring the client before the working sets." : "";
   const rationale = g.blurb + routeNote + focusNote + expNote + timeNote + injuryNote + trainerPatternNote + architectureNote + rampNote + (prof.note ? " " + prof.note : "");
 

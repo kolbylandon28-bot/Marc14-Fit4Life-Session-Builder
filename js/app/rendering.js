@@ -457,7 +457,7 @@ function recommendedLoadFor(client, exercise, rx) {
 }
 function effortSelect(exerciseName, value) {
   const select = document.createElement("select"); select.setAttribute("aria-label",exerciseName + " effort");
-  [["","How hard was it? (optional)"],[6,"Easy \u00b7 plenty left"],[7,"Moderate \u00b7 about 3 more reps"],[8,"Hard \u00b7 about 2 more reps"],[9,"Very hard \u00b7 1 more rep"],[10,"Maximum \u00b7 nothing left"]].forEach(([optionValue,text]) => { const option = document.createElement("option"); option.value = optionValue; option.textContent = text; select.appendChild(option); });
+  [["","How hard was it? (optional)"],[6,"Easy"],[7,"Moderate"],[8,"Hard"],[9,"Very hard"],[10,"Maximum \u00b7 nothing left"]].forEach(([optionValue,text]) => { const option = document.createElement("option"); option.value = optionValue; option.textContent = text; select.appendChild(option); });
   if (value != null) select.value = String(value); return select;
 }
 
@@ -1215,7 +1215,15 @@ async function openModifierPicker(session, block, bi, ei, ex, sessionRef, partne
   const keptRx = (ex.rx && !ex.modifier) ? ex.rx : null;
   replaceExercise(block, ei, next);
   const placed = block.items[ei];
-  if (placed) placed.rx = next.modRx || keptRx || block.rx || placed.rx;
+  /* modRx carries sets/reps/rest only, and assigning it wholesale threw away rir and
+     rirFloor - so applying a modifier deleted the engine's guard against prescribing
+     failure, and the client's card fell back to "Coach set". Merge, keep the numbers. */
+  if (placed) {
+    const fallback = keptRx || block.rx || placed.rx || {};
+    placed.rx = next.modRx
+      ? withEffortText({ ...fallback, ...next.modRx, rir:fallback.rir, rirFloor:fallback.rirFloor, rirCeiling:fallback.rirCeiling })
+      : fallback;
+  }
   markSessionDraft(sessionContainingBlock(block), choice ? "Modifier applied" : "Modifier removed");
   renderOutput();
   showToast(choice ? placed.name : base.name + " back to straight sets");
