@@ -422,18 +422,55 @@ function moveBlock(session, from, to, sessionRef, partnerKey) {
   return true;
 }
 
-function plannedRepTarget(rx) {
-  const match = String(rx && rx.reps || "").match(/\d+/); return match ? Number(match[0]) : null;
+/* A rep count and a clock reading are not the same number, and both readers used to pull
+   digits out of a sentence without asking which they had. "30-45 sec or 10-12 per side"
+   gave floor 30 and ceiling 12 - a floor above its own ceiling. recommendedLoadFor reads
+   `completedReps < repFloor` as "too hard, take weight off", so a client logging an honest
+   12 per side walked DOWN 5% a session: 100 - 95 - 90 - 86 - 81 - 77 - 74 lb over six
+   sessions of full compliance. The same 30 was PRE-FILLED into the client's reps field
+   (program-app.js reps.value = target), so tapping save logged 30 reps against a Pallof
+   press and read as clearing the rep ceiling - a load RISE on a core movement, which the
+   5 lb rounding step then swallowed below 135 lb and applied above it.
+   Measured over 7,560 generated sessions: 3,747 items carried an inverted pair, and 19,701
+   of 48,516 items (40.6%) were timed prescriptions where no rep number means anything.
+   A timed prescription has no rep target. Both readers return null and progression falls
+   back to logged effort, the only signal still meaningful there. */
+const TIMED_PRESCRIPTION = /\d+\s*(?:[-\u2013]\s*\d+\s*)?(?:s|sec|secs|second|seconds|min|mins|minute|minutes)\b/i;
+function repsArePrescribedInTime(rx) {
+  return TIMED_PRESCRIPTION.test(String(rx && rx.reps || ""));
+}
+/* The library's own ceiling outranks a goal-driven range. A Nordic hamstring curl is useful
+   to 8 reps; the hypertrophy range asked 10-15, so the floor sat above the movement's own
+   ceiling and the same decay fired on compliant work. 213 items carried a floor above the
+   authored ceiling, 185 a ceiling above it. Absent or null means no ceiling to apply - NOT
+   "no reps": Frog pump and Banded glute kickback are null because no rep count is worth
+   naming, not because they are held for time. */
+function authoredRepCeiling(exercise) {
+  const value = Number(exercise && exercise.repCeiling);
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+function plannedRepTarget(rx, exercise) {
+  if (repsArePrescribedInTime(rx)) return null;
+  const match = String(rx && rx.reps || "").match(/\d+/); if (!match) return null;
+  const cap = authoredRepCeiling(exercise);
+  return cap ? Math.min(Number(match[0]), cap) : Number(match[0]);
 }
 /* Top of the range. "8-12" done as 12 is compliance, not a four-rep overshoot. */
-function plannedRepCeiling(rx) {
-  const all = String(rx && rx.reps || "").match(/\d+/g); return all ? Number(all[all.length - 1]) : null;
+function plannedRepCeiling(rx, exercise) {
+  if (repsArePrescribedInTime(rx)) return null;
+  const all = String(rx && rx.reps || "").match(/\d+/g); if (!all) return null;
+  const top = Number(all[all.length - 1]), cap = authoredRepCeiling(exercise);
+  return cap ? Math.min(top, cap) : top;
 }
 function recommendedLoadFor(client, exercise, rx) {
   const entries = loadProgress().filter((item) => item.type === "set" && clientMatches(item.client,client) && item.label === exercise.name && item.data && Number(item.data.load) > 0 && ["lb","kg"].includes(item.data.unit));
   if (!entries.length) return { load:null,unit:"lb",label:"Establish a baseline",note:"No load history yet. Start with a form-first weight that leaves the prescribed reps in reserve; the next workout will use it for a recommendation." };
   const last = entries[0].data, completedReps = Number(last.reps);
-  const repFloor = plannedRepTarget(rx), repCeiling = plannedRepCeiling(rx);
+  const repFloor = plannedRepTarget(rx, exercise), repCeiling = plannedRepCeiling(rx, exercise);
+  /* Last line of defence. An inverted pair means the string was misread however it got here,
+     and reading honest compliance as failure is the one outcome worth refusing. Hold the
+     load on effort alone. */
+  const repsUsable = repFloor != null && (repCeiling == null || repCeiling >= repFloor);
   const startLoad = Number(last.load);
   let load = startLoad;
   /* Blank effort is null, and Number(null) is 0, which used to read as "easy" and add 2.5%
@@ -442,7 +479,7 @@ function recommendedLoadFor(client, exercise, rx) {
   const ratedRpe = loggedRpe != null && Number.isFinite(loggedRpe) && loggedRpe >= 1 && loggedRpe <= 10 ? loggedRpe : null;
   /* Double progression against the RANGE, not a point: inside it the load holds and the reps
      climb. Taking weight off is safe without knowing effort. Putting it on is not. */
-  if (repFloor && completedReps) {
+  if (repsUsable && completedReps) {
     if (completedReps < repFloor) load *= 0.95;
     else if (completedReps >= (repCeiling || repFloor) && ratedRpe != null) load *= 1.025;
   }
@@ -450,8 +487,29 @@ function recommendedLoadFor(client, exercise, rx) {
   else if (ratedRpe != null && ratedRpe >= 9) load *= .95;
   /* Nothing learned from one set justifies more than a 10% move either way. */
   if (startLoad > 0) load = Math.max(startLoad * 0.9, Math.min(startLoad * 1.1, load));
-  const step = last.unit === "kg" ? 2.5 : load <= 50 ? 2.5 : 5;
+  /* The step comes off what they actually lifted, not off the proposal. Reading it off the
+     post-multiply number made a 50 lb lift jump the 2.5/5 boundary and round back to 50. */
+  const step = last.unit === "kg" ? 2.5 : startLoad > 0 && startLoad <= 50 ? 2.5 : 5;
+  const proposed = load;
   load = Math.max(step,Math.round(load / step) * step);
+  /* Rounding was eating the decision, and eating it asymmetrically. A percentage smaller
+     than half a step rounds straight back to where it started. Measured over every load
+     from 2.5 to 400 lb, which move was a no-op:
+         +2.5%  (reps at the ceiling, effort 8)        every load up to 100 lb
+         -5%    (reps under the floor, effort 8)       every load up to  25 lb
+         +5.06% (reps at the ceiling AND effort <=7)   every load up to  22.5 lb
+         -9.75% (reps under the floor AND effort >=9)  every load up to  12.5 lb
+     So the up-move died over four times the range the down-move did: a client meeting the
+     rep ceiling at 80 lb was told to add weight and handed 80 lb again, session after
+     session, while the same client missing the floor at 80 lb did get 5 lb taken off. Load
+     came off more readily than it went on at every load under 100 lb, which is most
+     accessory work.
+     Once the arithmetic has decided to move, move by one step. The plate or the selectorized
+     pin sets the granularity - there is no 2.5% option on an 80 lb stack - and one step
+     outranking the 10% rule is better than a decision that evaporates. */
+  if (startLoad > 0 && proposed !== startLoad && load === startLoad) {
+    load = proposed > startLoad ? startLoad + step : Math.max(step, startLoad - step);
+  }
   const profile = loadProfiles().find((item) => clientMatches(item.name,client)), baselineVerified = Boolean(last.calibration && profile && baselineCanTailor(profile));
   return { load,unit:last.unit,label:load + " " + last.unit,note:(baselineVerified ? "Based on coach-verified calibration" : "Based on the latest logged set") + (completedReps ? " of " + completedReps + " reps" : "") + ". Confirm it during warm-up and adjust if form, pain, or readiness changes." };
 }
@@ -647,7 +705,7 @@ function renderExercise(session, block, bi, ei, ex, sessionRef, partnerKey) {
       const wrap = el("div", "ex-log-field");
       wrap.append(el("label", "", labelText), control); return wrap;
     };
-    const list = el("div","set-log-list"), targetReps = plannedRepTarget(rx);
+    const list = el("div","set-log-list"), targetReps = plannedRepTarget(rx, ex);
     for (let setIndex = 0; setIndex < plannedSets; setIndex += 1) {
       const saved = existingSets[setIndex] || null, data = saved && saved.data || {}, row = el("div","set-log-row" + (bodyweightOnly ? " bodyweight" : cardioOnly ? " cardio" : ""));
       row.appendChild(el("div","set-number","Set " + (setIndex + 1)));

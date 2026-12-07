@@ -224,8 +224,14 @@ function applySavedExerciseProgramming(session) {
     const savedOrder = orderDefaults[block.key] || [];
     if (savedOrder.length) block.items.sort((a,b) => { const ai = savedOrder.indexOf(exerciseId(a)), bi = savedOrder.indexOf(exerciseId(b)); return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi); });
     rebuildBlockGroups(block);
+    /* A saved pair is replayed into EVERY future generated session, and it used to be
+       replayed unconditionally. rebuildBlockGroups honours whatever it is handed - it is the
+       trainer's live override and takes no view - so one click survived a substitution that
+       swapped one of the two movements, a limitation added months later, and the block it was
+       saved against no longer being a block that pairs at all. Re-check it the way the
+       generator would: the block has to pair, and the two movements have to pair. */
     const savedPair = supersetDefaults[block.key] || [], first = block.items.find((exercise) => exercise.name === savedPair[0]), second = block.items.find((exercise) => exercise.name === savedPair[1]);
-    if (first && second && first !== second) rebuildBlockGroups(block,[first,second],[first.name,second.name]);
+    if (first && second && first !== second && RESTORABLE_PAIR_BLOCKS.includes(block.key) && pairable(first,second)) rebuildBlockGroups(block,[first,second],[first.name,second.name]);
     (block.items || []).forEach((exercise) => {
       const saved = prescriptions[exerciseId(exercise)];
       if (saved) { exercise.rx = {...(exercise.rx || block.rx || {}),...saved}; if (saved.cue) exercise.cue = saved.cue; }
@@ -233,6 +239,10 @@ function applySavedExerciseProgramming(session) {
   });
   return session;
 }
+/* Mirrors PAIRABLE_BLOCKS in session-builders.js:101. Kept here because a saved pair is
+   restored before the builder runs, and a saved pair against the strength block would put a
+   heavy lift into a superset the builder itself refuses to create. */
+const RESTORABLE_PAIR_BLOCKS = Object.freeze(["circuit", "accessory", "iso"]);
 const CONSULTATION_PREFIX = /^Trainer Consultation context: [^.]*\.\s*/;
 function finalizeGeneratedSession(session) {
   if (!session) return session;
@@ -443,6 +453,19 @@ function enforceRirBounds(rx) {
   const floor = Number(rx.rirFloor);
   if (Number.isFinite(floor)) r = [Math.max(r[0], floor), Math.max(r[1], floor)];
   return r;
+}
+/* A phase can ask for an effort TARGET rather than a nudge. shiftEffort moves by a delta,
+   which cannot express "week 3 sits at RIR 2-3 whatever week 1 was" - and the six Starter
+   and Return phase objects were written with exactly that intent, as a `rir` key nothing
+   ever read. The target is still only a request: withEffortText applies rirFloor and
+   rirCeiling after it, so a limitation cap outranks a programming wish. */
+function setEffortTarget(rx, target, note) {
+  if (!rx) return rx;
+  const want = normalizeRir(target);
+  if (!want) return { ...rx };
+  const out = { ...rx, rir: want };
+  if (note) out.note = note;
+  return withEffortText(out);
 }
 function holdEffortBack(rx, minRir, note) {
   if (!rx) return rx;
@@ -760,7 +783,13 @@ function canSuperset(ex) { return SUPERSET_ZONES.includes(ex.zone); }
    any pairing. Different stations never pair \u2014 that would tie up two spots. */
 function pairable(a, b) {
   if (!canSuperset(a) || !canSuperset(b)) return false;
+  if (a === b || a.name === b.name) return false;
   if (a.primary && b.primary) return false;                 // do not fatigue two major anchors together
+  /* A superset works because one movement rests while the other works. Two of the same
+     pattern is not a superset, it is one long set with a different bar in your hands.
+     The generator paired "Romanian deadlift (barbell, tempo)" with "Barbell RDL" - two
+     barbell hinges back to back with no rest - in 6 of 6,048 swept sessions. */
+  if (a.pattern && a.pattern === b.pattern) return false;
   if (a.zone === b.zone) return true;                       // same station
   return a.zone === "bodyweight" || b.zone === "bodyweight"; // one needs nothing
 }
@@ -780,8 +809,10 @@ function buildSupersets(items, maxPairs) {
       groups.push({ type: "straight", items: [first] });
       continue;
     }
-    // prefer a SAME-zone partner (true shared station) over a bodyweight tuck-in
-    let idx = remaining.findIndex((e) => e.zone === first.zone && canSuperset(e));
+    /* Prefer a SAME-zone partner (true shared station) over a bodyweight tuck-in - but the
+       preference has to clear pairable() too. It used to test only zone and canSuperset, so
+       a same-station pair skipped every other rule and two barbell hinges paired. */
+    let idx = remaining.findIndex((e) => e.zone === first.zone && pairable(first, e));
     if (idx < 0) idx = remaining.findIndex((e) => pairable(first, e));
     if (idx >= 0) {
       const partner = remaining.splice(idx, 1)[0];
