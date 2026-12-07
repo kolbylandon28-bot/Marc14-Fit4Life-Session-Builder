@@ -1,6 +1,6 @@
 {
-  "name": "FIT4LIFE Training",
-  "short_name": "FIT4LIFE",
+  "name": "Of Our Making",
+  "short_name": "Of Our Making",
   "description": "Trainer-led workouts, progress, check-ins, and coaching feedback.",
   "start_url": "/",
   "scope": "/",
@@ -10,15 +10,21 @@
   "orientation": "any",
   "icons": [
     {
-      "src": "/fit4life-icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "/theme-assets/oom-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/fit4life-icon-maskable.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "/theme-assets/oom-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/theme-assets/oom-icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
       "purpose": "maskable"
     }
   ]

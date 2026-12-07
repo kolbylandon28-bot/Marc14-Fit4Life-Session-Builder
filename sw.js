@@ -1,6 +1,6 @@
-const CACHE_NAME = "fit4life-shell-2026-12-03-v189-prescription";
+const CACHE_NAME = "fit4life-shell-2026-12-07-v190-branch-identity";
 const SUPABASE_SDK = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.9";
-const ASSET_VERSION = "20261203-v189-prescription";
+const ASSET_VERSION = "20261207-v190-branch-identity";
 const SHELL = [
   "/",
   "/index.html",
@@ -12,6 +12,7 @@ const SHELL = [
   "/js/app/trainer-audits.js?v=" + ASSET_VERSION,
   "/js/app/area-art.js?v=" + ASSET_VERSION,
   "/js/app/training-locations.js?v=" + ASSET_VERSION,
+  "/js/app/branch-identity.js?v=" + ASSET_VERSION,
   "/js/app/branch-switcher.js?v=" + ASSET_VERSION,
   "/js/app/work-areas.js?v=" + ASSET_VERSION,
   "/js/app/area-tools.js?v=" + ASSET_VERSION,
@@ -40,6 +41,10 @@ const SHELL = [
   "/js/init.js?v=" + ASSET_VERSION,
   "/dark-rock-background-v2.jpg",
   "/theme-assets/journey-wordmark.png",
+  "/theme-assets/oom-wordmark.png",
+  "/theme-assets/oom-icon-512.png",
+  "/theme-assets/oom-icon-192.png",
+  "/theme-assets/oom-icon-maskable-512.png",
   "/theme-assets/halloween-scene.jpg",
   "/theme-assets/thanksgiving-scene.jpg",
   "/theme-assets/christmas-scene.jpg",
