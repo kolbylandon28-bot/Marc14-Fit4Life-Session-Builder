@@ -1,6 +1,6 @@
-const CACHE_NAME = "fit4life-shell-2026-12-07-v190-branch-identity";
+const CACHE_NAME = "fit4life-shell-2026-12-07-v191-icon-legibility";
 const SUPABASE_SDK = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.9";
-const ASSET_VERSION = "20261207-v190-branch-identity";
+const ASSET_VERSION = "20261207-v191-icon-legibility";
 const SHELL = [
   "/",
   "/index.html",
@@ -42,9 +42,9 @@ const SHELL = [
   "/dark-rock-background-v2.jpg",
   "/theme-assets/journey-wordmark.png",
   "/theme-assets/oom-wordmark.png",
-  "/theme-assets/oom-icon-512.png",
-  "/theme-assets/oom-icon-192.png",
-  "/theme-assets/oom-icon-maskable-512.png",
+  "/theme-assets/oom-mark-512.png",
+  "/theme-assets/oom-mark-192.png",
+  "/theme-assets/oom-mark-maskable-512.png",
   "/theme-assets/halloween-scene.jpg",
   "/theme-assets/thanksgiving-scene.jpg",
   "/theme-assets/christmas-scene.jpg",

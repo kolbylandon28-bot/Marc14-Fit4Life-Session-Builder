@@ -7,9 +7,9 @@
 const BRANCH_DEFAULT_IDENTITY = Object.freeze({
   name: "Of Our Making",
   shortName: "Of Our Making",
-  icon: "theme-assets/oom-icon-512.png",
-  iconSmall: "theme-assets/oom-icon-192.png",
-  iconMaskable: "theme-assets/oom-icon-maskable-512.png",
+  icon: "theme-assets/oom-mark-512.png",
+  iconSmall: "theme-assets/oom-mark-192.png",
+  iconMaskable: "theme-assets/oom-mark-maskable-512.png",
 });
 
 /* currentGymBrand()'s branch-neutral fallback. Not a real branch name. */

@@ -63,9 +63,9 @@ const href = (dom, rel) => { const l = dom.links.find((x) => x.rel === rel); ret
 let dom = makeDom(), api = load(dom);
 api.applyBranchIdentity(null);
 t("an unresolved branch gets the Of Our Making icon",
-  href(dom, "icon"), "theme-assets/oom-icon-512.png");
+  href(dom, "icon"), "theme-assets/oom-mark-512.png");
 t("and iOS gets it too, on the link iOS actually reads",
-  href(dom, "apple-touch-icon"), "theme-assets/oom-icon-512.png");
+  href(dom, "apple-touch-icon"), "theme-assets/oom-mark-512.png");
 t("the app label is Of Our Making, never the neutral placeholder",
   JSON.parse(api.blobs[0]).name, "Of Our Making");
 t("currentGymBrand's branch-neutral fallback never reaches the home screen",
@@ -84,7 +84,7 @@ t("an svg branch icon is typed as svg, not png",
 dom = makeDom(); api = load(dom);
 api.applyBranchIdentity({ name: "Journey" });
 t("a named branch with no icon keeps the default icon",
-  href(dom, "icon"), "theme-assets/oom-icon-512.png");
+  href(dom, "icon"), "theme-assets/oom-mark-512.png");
 t("but still carries its own name on the home screen",
   JSON.parse(api.blobs[0]).short_name, "Journey");
 
@@ -106,7 +106,7 @@ t("a branch that sets only an icon does not borrow Of Our Making's maskable",
   api.branchIdentityFor({ icon: "journey.png" }).iconMaskable, "journey.png");
 t("and a branch that sets neither gets both defaults",
   [api.branchIdentityFor({}).icon, api.branchIdentityFor({}).iconMaskable],
-  ["theme-assets/oom-icon-512.png", "theme-assets/oom-icon-maskable-512.png"]);
+  ["theme-assets/oom-mark-512.png", "theme-assets/oom-mark-maskable-512.png"]);
 
 /* ---------- re-applying the same brand must not churn blob urls ---------- */
 dom = makeDom(); api = load(dom);
@@ -120,13 +120,13 @@ t("and the superseded blob url is revoked rather than leaked", revoked.length > 
 /* ---------- the asset actually referenced has to exist ---------- */
 const root = path.join(__dirname, "..", "..");
 t("every default icon this file names is a real file in the repo",
-  ["theme-assets/oom-icon-512.png", "theme-assets/oom-icon-192.png", "theme-assets/oom-icon-maskable-512.png"]
+  ["theme-assets/oom-mark-512.png", "theme-assets/oom-mark-192.png", "theme-assets/oom-mark-maskable-512.png"]
     .filter((p) => !fs.existsSync(path.join(root, p))), []);
 t("the static manifest points at the same default icons the script does",
   JSON.parse(fs.readFileSync(path.join(root, "manifest.webmanifest"), "utf8")).icons.map((i) => i.src),
-  ["/theme-assets/oom-icon-192.png", "/theme-assets/oom-icon-512.png", "/theme-assets/oom-icon-maskable-512.png"]);
+  ["/theme-assets/oom-mark-192.png", "/theme-assets/oom-mark-512.png", "/theme-assets/oom-mark-maskable-512.png"]);
 t("and index.html ships the same default before any branch resolves",
-  /<link rel="apple-touch-icon" href="theme-assets\/oom-icon-512\.png">/.test(fs.readFileSync(path.join(root, "index.html"), "utf8")), true);
+  /<link rel="apple-touch-icon" href="theme-assets\/oom-mark-512\.png">/.test(fs.readFileSync(path.join(root, "index.html"), "utf8")), true);
 
 console.log("\n" + pass + " passed, " + fail + " failed");
 process.exitCode = fail ? 1 : 0;
