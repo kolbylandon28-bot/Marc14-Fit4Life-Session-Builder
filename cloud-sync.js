@@ -90,7 +90,10 @@
   let cloudRegistrationRequests = [];
   let portalOrganizationId = "";
   let portalOrganizationSlug = "";
-  let portalPublicRegistrationEnabled = true;
+  let portalOrganizationName = "";
+  let frontDoorEarnedBranch = false;
+  // Closed until a branch says otherwise; nothing resolved must never mean open.
+  let portalPublicRegistrationEnabled = false;
   /* Resolved once per slug, not per call: every registration lookup would otherwise cost a
      round trip. Cleared implicitly by a different slug arriving. */
   let signupBranchSlug = "";
@@ -415,6 +418,8 @@
     const id = String(organizationId || "").trim();
     if (!id || id === cloudOrganizationId) return false;
     rememberBranchId(id);
+    // The pin names the branch we are leaving.
+    rememberPortalSlug("");
     /* The reload below wipes this branch's cache. Anything still sitting in the push
        debounce - a dismissal made seconds ago - would go with it. */
     try { if (typeof flushCloudSync === "function") flushCloudSync(); } catch (_) {}
@@ -455,15 +460,21 @@
     } catch (_) {}
   }
 
+  /* Stored as an object. A bare string is a pin written before earning was a rule, so it may
+     have come from the is_default row and is indistinguishable from a real one - ignored. */
   function storedPortalSlug() {
-    try { return String(localStorage.getItem(PORTAL_SLUG_KEY) || "").trim(); } catch (_) { return ""; }
+    try {
+      const row = JSON.parse(localStorage.getItem(PORTAL_SLUG_KEY) || "null");
+      return row && row.earned === true ? String(row.slug || "").trim().toLowerCase() : "";
+    } catch (_) { return ""; }
   }
 
   function rememberPortalSlug(slug) {
     try {
-      if (slug) localStorage.setItem(PORTAL_SLUG_KEY, String(slug));
+      if (slug) localStorage.setItem(PORTAL_SLUG_KEY, JSON.stringify({ slug: String(slug), earned: true }));
       else localStorage.removeItem(PORTAL_SLUG_KEY);
     } catch (_) {}
+    return Boolean(slug);
   }
 
   /* The branch the USER's OWN signup recorded. signUp writes organization_slug into
@@ -502,7 +513,8 @@
       const sticky = rows.find((row) => row.organization_id === stored);
       if (sticky) return sticky;
     }
-    if (portalOrganizationId) {
+    /* Only a slug on THIS load's url. A remembered one made the cache pick the branch. */
+    if (portalOrganizationId && requestedPortalSlug()) {
       const fromLink = rows.find((row) => row.organization_id === portalOrganizationId);
       if (fromLink) return fromLink;
     }
@@ -524,12 +536,16 @@
     /* A ?gym= slug only describes the branding. If the session resolved to a different gym,
        showing that slug puts one customer's name over another customer's data. Drop it and let
        loadOrganizationSettings() fetch the branding that matches the org we are actually in. */
-    if (portalOrganizationId && portalOrganizationId !== membership.organization_id) {
+    if (portalOrganizationId !== membership.organization_id) {
+      // A resolved-but-different branch cached its brand; an unresolved one cached nothing.
+      if (portalOrganizationId) { try { localStorage.removeItem(CLOUD_KEYS.gymBrand); } catch (_) {} }
       portalOrganizationSlug = "";
       portalOrganizationId = "";
+      portalOrganizationName = "";
       // The stored copy goes too, or the next launch resurrects the slug just dropped.
       rememberPortalSlug("");
-      try { localStorage.removeItem(CLOUD_KEYS.gymBrand); } catch (_) {}
+      // Repaint now; loadOrganizationSettings is a round trip away and returns null on error.
+      try { if (typeof applyGymBrand === "function") applyGymBrand(); } catch (_) {}
     }
     if (portalOrganizationSlug) window.fit4lifeCloudOrganizationSlug = portalOrganizationSlug;
     publishCloudIdentity();
@@ -550,8 +566,7 @@
   }
 
   function portalName() {
-    const brand = readJson(CLOUD_KEYS.gymBrand, {});
-    return String(brand.name || "your gym").trim();
+    return String(portalOrganizationName || "your gym").trim();
   }
 
   /* Defaults come from org_type, so no data migration is needed: BYU-Idaho is a
@@ -573,6 +588,16 @@
 
   window.fit4lifeModuleEnabled = moduleEnabled;
 
+  /* Two-way. The un-hide was the only writer in the repo, so a front door with no branch left
+     the Create-account entry points live and refused only after the form was filled. */
+  function syncFrontDoorSignupVisibility() {
+    const open = Boolean(portalOrganizationId);
+    try {
+      document.querySelectorAll('[data-auth-mode="signup"],[data-branch-signup]')
+        .forEach((node) => { node.style.display = open ? "" : "none"; });
+    } catch (_) {}
+  }
+
   function applyPortalContext(context) {
     if (!context) return null;
     if (context.org_type !== undefined) window.fit4lifeOrgType = String(context.org_type || "gym");
@@ -581,6 +606,9 @@
     if (context.is_template !== undefined) window.fit4lifeOrgIsTemplate = context.is_template === true;
     portalOrganizationId = context.organization_id || portalOrganizationId;
     portalOrganizationSlug = context.slug || portalOrganizationSlug;
+    portalOrganizationName = String(context.name || portalOrganizationName || "");
+    // Membership is the other way a pin is earned: a PWA relaunch carries no ?gym=.
+    if (cloudOrganizationId && context.organization_id === cloudOrganizationId && context.slug) rememberPortalSlug(context.slug);
     portalPublicRegistrationEnabled = context.public_registration_enabled !== false;
     if (context.brand_config && typeof context.brand_config === "object") writeJson(CLOUD_KEYS.gymBrand, context.brand_config);
     if (context.equipment_config && typeof context.equipment_config === "object") writeJson(CLOUD_KEYS.gymEquipment, context.equipment_config);
@@ -591,32 +619,58 @@
        not reach a signup form at all. The address is what decides, and the address is not
        known until it is typed - so the form stays reachable and fit4life_email_is_preapproved
        decides on submit. A stranger still gets the same refusal. */
-    const signupTab = document.querySelector && document.querySelector('[data-auth-mode="signup"]');
-    if (signupTab) signupTab.style.display = "";
+    syncFrontDoorSignupVisibility();
     return context;
+  }
+
+  /* The shared front door brands nobody. A branch earns branding from its own ?gym= link or
+     its own hostname; the canonical host, a preview build and a dev machine are none of
+     those. An unreadable canonical host counts as the front door - fail toward neutral. */
+  function frontDoorHostname(host) {
+    const name = String(host || "").toLowerCase();
+    if (!name || name === "localhost" || name === "127.0.0.1" || name === "::1" || name === "[::1]") return true;
+    if (/\.(local|localhost|test|vercel\.app)$/.test(name)) return true;
+    try { return name === new URL(String(window.fit4lifeCanonicalSiteUrl || "")).hostname.toLowerCase(); }
+    catch (_) { return true; }
+  }
+
+  /* Nothing resolved, nothing may be kept. js/init.js paints from this cache before any
+     network call, so a customer's brand left here hands the next visitor that customer's
+     name. Kept on a device that has signed somebody in: that brand is its own member's. */
+  function clearUnresolvedPortalBrand() {
+    portalOrganizationId = "";
+    portalOrganizationSlug = "";
+    portalOrganizationName = "";
+    syncFrontDoorSignupVisibility();
+    if (storedBranchId()) return null;
+    rememberPortalSlug("");
+    try { localStorage.removeItem(CLOUD_KEYS.gymBrand); } catch (_) {}
+    try { localStorage.removeItem(CLOUD_KEYS.gymEquipment); } catch (_) {}
+    try { if (typeof applyGymBrand === "function") applyGymBrand(); } catch (_) {}
+    return null;
   }
 
   async function loadPortalContext() {
     if (!cloudClient) return null;
-    // URL first, then the slug the last resolved visit left behind.
-    const slug = requestedPortalSlug() || storedPortalSlug();
+    /* Two earned inputs: the ?gym= on the link she was handed, and a hostname that belongs to
+       a branch rather than to the front door. The slug this install resolved once is a third
+       only once it was EARNED - a bare visit must never pin a customer. */
+    const requested = requestedPortalSlug();
     const hostname = String(window.location.hostname || "").toLowerCase();
-    let response = await cloudClient.rpc("resolve_gym_portal", {
+    const askHostname = !requested && !frontDoorHostname(hostname);
+    const slug = requested || (askHostname ? "" : storedPortalSlug());
+    frontDoorEarnedBranch = Boolean(slug || askHostname);
+    if (!frontDoorEarnedBranch) return clearUnresolvedPortalBrand();
+    const response = await cloudClient.rpc("resolve_gym_portal", {
       requested_slug: slug || null,
-      requested_hostname: hostname || null
+      requested_hostname: askHostname ? hostname : null
     });
-    let context = !response.error && Array.isArray(response.data) ? response.data[0] : null;
-    if (!context && !slug) {
-      response = await cloudClient.rpc("resolve_gym_portal", { requested_slug: null, requested_hostname: null });
-      context = !response.error && Array.isArray(response.data) ? response.data[0] : null;
-    }
-    if (context) {
-      // Stored from the resolved row, so a hostname-resolved branch survives a relaunch too.
-      rememberPortalSlug(context.slug || slug);
-      return applyPortalContext(context);
-    }
-    portalOrganizationSlug = slug || "";
-    return null;
+    const context = !response.error && Array.isArray(response.data) ? response.data[0] : null;
+    // A slug that names nothing is not a branch; setting the slug from it let ?gym=typo pass.
+    if (!context) return clearUnresolvedPortalBrand();
+    // Only an explicit link pins. A branch hostname re-resolves itself on every relaunch.
+    if (requested) rememberPortalSlug(context.slug || requested);
+    return applyPortalContext(context);
   }
 
   function itemBelongsToProfile(item, profile) {
@@ -1317,7 +1371,8 @@
     if (typeof document !== "undefined" && document.hidden) return;
     if (!force && Date.now() - lastOrganizationSettingsLoadedAt < 45000) return;
     if (!cloudReady || !cloudOrganizationId) {
-      if (cloudClient) loadPortalContext();
+      // Nothing to re-resolve on the front door; this used to repaint the default branch.
+      if (cloudClient && frontDoorEarnedBranch) loadPortalContext();
       return;
     }
     scheduleOrganizationSettingsPull(0);
@@ -2220,6 +2275,19 @@
       cloudRole = "";
       clearCloudOrganizationContext();
       publishCloudIdentity();
+      /* Several memberships and none chosen is a CHOICE, not a missing account. Falling
+         through here files a pending client request in a real branch's approval queue, and
+         nothing in the app can clear it. Returns above that, with the gate dismissed so the
+         chooser is not painted behind a fixed z-index-1000 overlay. */
+      if (branchChoiceNeeded) {
+        updateAccountUi();
+        showAuthGate(false);
+        try { if (typeof applyBranchIdentity === "function") applyBranchIdentity(null); } catch (_) {}
+        authMessage("", false);
+        cloudStatus("Pick a branch", "offline");
+        try { window.dispatchEvent(new CustomEvent("fit4life-branch-choice")); } catch (_) {}
+        return;
+      }
       const request = await getMyRegistrationRequest();
       updateAccountUi();
       if (request) {
@@ -2353,6 +2421,13 @@
       authMessage("Enter a valid email address. Client accounts use the address your trainer has on file; trainers request access from the separate trainer form.", true);
       return false;
     }
+    /* Asked before the roster check, not after. The function is SECURITY DEFINER, granted to
+       anon, and reads a null target_organization as "search EVERY organization" - so an
+       unresolved branch turns the front door into a platform-wide oracle on any address. */
+    if (!portalOrganizationId) {
+      authMessage("This link does not name a gym, so the account cannot be created. Ask your trainer for their gym's link.", true);
+      return false;
+    }
     /* Signing up is trainer-initiated: the address has to already be on file as a client.
        A typo then dies here instead of becoming a convincing-looking row in the approval
        queue that somebody waves through.
@@ -2365,7 +2440,7 @@
        everybody - the gate is simply off until the SQL is run, and it says so in the console. */
     const preapproved = await cloudClient.rpc("fit4life_email_is_preapproved", {
       check_email: email,
-      target_organization: portalOrganizationId || null
+      target_organization: portalOrganizationId
     });
     const checkUnavailable = Boolean(preapproved.error);
     if (checkUnavailable) console.warn("FIT 4 LIFE pre-approval check unavailable - allowing signup", preapproved.error.message || preapproved.error);
@@ -3173,6 +3248,12 @@
     if (cloudChannel && cloudClient) cloudClient.removeChannel(cloudChannel);
     cloudChannel = null;
     try { sessionStorage.removeItem("fit4life_trainer_unlocked"); } catch (_) {}
+    /* Signing out returns the device to pre-auth, so the branch it was standing in goes too.
+       The brand cache stays: applyMembershipContext clears it on the next sign-in whenever
+       the membership differs, and keeping it spares a returning member the neutral mark when
+       the settings fetch fails offline. */
+    rememberBranchId("");
+    rememberPortalSlug("");
     cloudReady = false;
     cloudFirstPullDone = false;
     window.fit4lifeFirstPullDone = false;
@@ -3184,6 +3265,7 @@
     window.fit4lifeCloudIdentity = null;
     window.fit4lifeCloudTrainers = [];
     updateAccountUi();
+    try { if (typeof applyGymBrand === "function") applyGymBrand(); } catch (_) {}
     showAuthMode("signin");
     showAuthGate(true);
     cloudStatus("Signed out", "offline");

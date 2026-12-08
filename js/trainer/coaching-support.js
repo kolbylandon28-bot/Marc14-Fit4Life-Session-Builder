@@ -306,8 +306,9 @@ const PORTAL_THEME_PRESETS = {
 function normalizedPortalTheme(theme) { return Object.prototype.hasOwnProperty.call(PORTAL_THEME_PRESETS,theme) ? theme : "neon"; }
 function portalThemePreset(theme) { return PORTAL_THEME_PRESETS[normalizedPortalTheme(theme)]; }
 function currentGymBrand() {
-  // branch-neutral sub; an unset brand must not wear another branch's name
-  const fallback = { name:"Training Portal",sub:"Trainer Tools",primary:"#3E6BE0",accent:"#5AA6F0",theme:"neon" }, saved = loadLocalObject(GYM_BRAND_KEY,fallback);
+  // neutral = the platform, not a branch; name from branch-identity.js so they cannot drift
+  const neutral = typeof BRANCH_DEFAULT_IDENTITY !== "undefined" ? BRANCH_DEFAULT_IDENTITY.name : "Of Our Making";
+  const fallback = { name:neutral,sub:"Trainer Tools",primary:"#D8DEE6",accent:"#7C8795",theme:"ofourmaking" }, saved = loadLocalObject(GYM_BRAND_KEY,fallback);
   return { ...fallback,...saved,theme:normalizedPortalTheme(saved.theme) };
 }
 /* ---------- named equipment ---------- */
@@ -371,13 +372,29 @@ function brandMarkNow() {
   return String(brand.mark || brandInitials(brand.name) || "F4L").toUpperCase();
 }
 
+/* The gate wears the platform until a branch is named on the url or a membership resolves.
+   Without this the cached brand writes a customer's name over the sign-in screen. */
+function gateShowsBranch() {
+  try { if (window.fit4lifeCloudOrganizationId) return true; } catch (_) {}
+  try { return typeof gateIdentityMode === "function" && gateIdentityMode() === "branch"; } catch (_) { return false; }
+}
+
 function applyBrandText(brand) {
   if (!document.querySelectorAll) return;
   const name = String(brand.name || "Training Portal");
   const mark = String(brand.mark || brandInitials(brand.name) || "F4L").toUpperCase();
-  document.querySelectorAll("[data-brand-name]").forEach((node) => { node.textContent = name; });
+  /* Nodes inside the gate are read by people who have not signed in. Writing the cached
+     branch there puts a customer's name on the Create-account consent line of a bare visit
+     - and that signup is refused for naming no gym, so the name was wrong as well as leaked. */
+  const gate = document.getElementById && document.getElementById("cloudAuthGate"), showBranch = gateShowsBranch();
+  document.querySelectorAll("[data-brand-name]").forEach((node) => {
+    const inGate = gate && gate.contains && gate.contains(node);
+    node.textContent = inGate && !showBranch ? "your gym" : name;
+  });
   document.querySelectorAll("[data-brand-mark]").forEach((node) => { node.textContent = mark; });
   document.querySelectorAll("[data-brand-label]").forEach((node) => { node.setAttribute("aria-label", name); });
+  const subtitle = String(brand.sub || "Trainer Tools");
+  document.querySelectorAll("[data-brand-sub]").forEach((node) => { node.textContent = subtitle; });
 }
 
 function brandLuminance(hex) {
@@ -477,7 +494,11 @@ function applyGymBrand() {
   document.documentElement.style.setProperty("--blue-glow","color-mix(in srgb," + bright + " 18%, transparent)");
   document.documentElement.style.setProperty("--event-accent",theme.a); document.documentElement.style.setProperty("--event-accent-2",theme.b); document.documentElement.dataset.portalTheme = normalizedPortalTheme(brand.theme);
   const name = document.querySelector && (document.querySelector(".brand-name .grad-text") || document.querySelector(".brand-name")), sub = document.querySelector && document.querySelector(".brand-sub"), auth = document.querySelector && document.querySelector(".cloud-auth-brand"), lockup = document.querySelector && document.querySelector(".granite-logo-main"), lockupWrap = document.querySelector && document.querySelector(".granite-logo-lockup");
-  if (name) name.textContent = brand.name || "Training Portal"; if (sub) sub.textContent = brand.sub || "Trainer Tools"; if (auth) auth.textContent = brand.name || "Training Portal"; if (lockup) lockup.textContent = brand.name || "Training Portal"; if (lockupWrap) lockupWrap.setAttribute("aria-label",brand.name || "Training Portal");
+  if (name) name.textContent = brand.name || "Training Portal"; if (sub) sub.textContent = brand.sub || "Trainer Tools"; if (lockup) lockup.textContent = brand.name || "Training Portal"; if (lockupWrap) lockupWrap.setAttribute("aria-label",brand.name || "Training Portal");
+  /* Gate only. The static markup is the platform's, so leaving it alone is the correct branch-neutral state. */
+  const gateBranch = gateShowsBranch(), kicker = document.querySelector && document.querySelector(".cloud-auth-kicker");
+  if (auth && gateBranch) auth.textContent = brand.name || "Training Portal";
+  if (kicker && gateBranch) kicker.textContent = brand.sub || "Trainer Tools";
   const topbar = document.querySelector && document.querySelector(".topbar-inner");
   if (topbar) {
     let badge = topbar.querySelector(".portal-theme-badge");
@@ -485,7 +506,7 @@ function applyGymBrand() {
     badge.textContent = theme.badge; badge.hidden = !theme.badge; badge.setAttribute("aria-label",theme.badge ? "Current portal theme: " + theme.label : "Default portal theme");
   }
   syncPortalThemePickerState(brand.theme);
-  document.title = (brand.name || "Training Portal") + " — Training Portal"; return brand;
+  document.title = gateBranch ? (brand.name || "Training Portal") + " — Training Portal" : "Of Our Making — Training Platform"; return brand;
 }
 function renderPortalThemePicker() {
   const current = currentGymBrand().theme, currentPreset = portalThemePreset(current), owner = typeof isFit4LifeOwner === "function" && isFit4LifeOwner();
@@ -494,10 +515,10 @@ function renderPortalThemePicker() {
   return '<div class="portal-theme-section"><div class="portal-theme-heading"><div><h4>Holiday themes</h4><p>One owner click publishes a holiday scene, matching accent colour, and ambient details to every trainer and client device. The portal layout, controls, and gym brand settings stay intact.</p></div><span class="tag">Owner only</span></div><div class="portal-theme-grid">' + options + '</div><p class="storage-note">Themes stay selected until an owner changes them. They never turn on automatically, so the portal will not surprise clients after a holiday.</p></div>';
 }
 function renderBrandModule() {
-  const brand = currentGymBrand(), equipment = currentGymEquipment(), cloudTenant = window.fit4lifeCloudOrganizationSlug || "fit-4-life", portalUrl = window.fit4lifePublicSiteUrl ? window.fit4lifePublicSiteUrl('/',{gym:cloudTenant}) : location.origin + "/?gym=" + encodeURIComponent(cloudTenant);
+  const brand = currentGymBrand(), equipment = currentGymEquipment(), cloudTenant = window.fit4lifeCloudOrganizationSlug || "", portalUrl = !cloudTenant ? "" : (window.fit4lifePublicSiteUrl ? window.fit4lifePublicSiteUrl('/',{gym:cloudTenant}) : location.origin + "/?gym=" + encodeURIComponent(cloudTenant));
   const zoneOptions = Object.keys(ZONE_LABELS).map((key) => '<label><input class="gym-equipment-zone" type="checkbox" value="' + key + '" ' + (equipment.zones.includes(key) ? 'checked' : '') + '> ' + escapeHtml(ZONE_LABELS[key]) + '</label>').join("");
   const cardioOptions = Object.keys(CARDIO_MODALITIES).filter((key) => key !== "any").map((key) => '<label><input class="gym-cardio-mode" type="checkbox" value="' + key + '" ' + (equipment.cardioModes.includes(key) ? 'checked' : '') + '> ' + escapeHtml(CARDIO_MODALITIES[key].label) + '</label>').join("");
-  return '<div class="advanced-grid">' + '<section class="advanced-card wide"><h3>Shared gym setup</h3><p>These settings define this gym’s white-label identity and the equipment the workout engine may use. The gym owner’s changes sync to every trainer and client device.</p>' + renderPortalThemePicker() + '<div class="compact-grid"><div class="compact-field wide"><label for="brandName">Gym name</label><input id="brandName" value="' + escapeHtml(brand.name) + '"></div><div class="compact-field wide"><label for="brandSub">Portal subtitle</label><input id="brandSub" value="' + escapeHtml(brand.sub) + '"></div><div class="compact-field"><label for="brandPrimary">Primary color</label><input id="brandPrimary" type="color" value="' + escapeHtml(brand.primary) + '"></div><div class="compact-field"><label for="brandAccent">Accent color</label><input id="brandAccent" type="color" value="' + escapeHtml(brand.accent) + '"></div><div class="compact-field wide"><label for="brandLogo">Logo image</label><input id="brandLogo" placeholder="theme-assets/oom-wordmark.png" value="' + escapeHtml(brand.watermarkImage || "") + '"><span class="storage-note">Shown large behind the app. Leave it empty to use the lettermark instead.</span></div><div class="compact-field wide"><label for="brandIcon">App icon</label><input id="brandIcon" placeholder="theme-assets/oom-mark-512.png" value="' + escapeHtml(brand.icon || "") + '"><span class="storage-note">Square image used when a client installs the app from this branch. An app already on a home screen keeps the icon it was installed with.</span></div><div class="compact-field wide"><label>Equipment zones available at this gym</label><div class="summary-checks">' + zoneOptions + '</div></div><div class="compact-field wide"><label>Cardio machines available</label><div class="summary-checks">' + cardioOptions + '</div></div>' + gymKitChecklistHtml(equipment) + '<div class="compact-field wide"><label for="gymBlockedEquipment">Blocked equipment or movement keywords</label><textarea id="gymBlockedEquipment" placeholder="sled, battle rope">' + escapeHtml((equipment.blockedKeywords || []).join(", ")) + '</textarea><span class="storage-note">The generator excludes any exercise name containing one of these terms.</span></div></div><div class="tool-actions"><button class="small-btn primary" onclick="saveGymBrand()">Save gym setup</button><button class="small-btn" onclick="resetGymBrand()">Reset colors</button></div><div class="brand-preview" style="--brand-primary:' + escapeHtml(brand.primary) + '"><h4>' + escapeHtml(brand.name) + '</h4><p>' + escapeHtml(brand.sub) + '</p></div><div class="capability-note"><strong>Current tenant link:</strong> ' + escapeHtml(portalUrl) + '<br>Use a different gym slug—or later a verified custom domain—to load a different brand, equipment bank, staff, and client records. Only an owner can change shared gym setup.</div></section></div>';
+  return '<div class="advanced-grid">' + '<section class="advanced-card wide"><h3>Shared gym setup</h3><p>These settings define this gym’s white-label identity and the equipment the workout engine may use. The gym owner’s changes sync to every trainer and client device.</p>' + renderPortalThemePicker() + '<div class="compact-grid"><div class="compact-field wide"><label for="brandName">Gym name</label><input id="brandName" value="' + escapeHtml(brand.name) + '"></div><div class="compact-field wide"><label for="brandSub">Portal subtitle</label><input id="brandSub" value="' + escapeHtml(brand.sub) + '"></div><div class="compact-field"><label for="brandPrimary">Primary color</label><input id="brandPrimary" type="color" value="' + escapeHtml(brand.primary) + '"></div><div class="compact-field"><label for="brandAccent">Accent color</label><input id="brandAccent" type="color" value="' + escapeHtml(brand.accent) + '"></div><div class="compact-field wide"><label for="brandLogo">Logo image</label><input id="brandLogo" placeholder="theme-assets/oom-wordmark.png" value="' + escapeHtml(brand.watermarkImage || "") + '"><span class="storage-note">Shown large behind the app. Leave it empty to use the lettermark instead.</span></div><div class="compact-field wide"><label for="brandIcon">App icon</label><input id="brandIcon" placeholder="theme-assets/oom-mark-512.png" value="' + escapeHtml(brand.icon || "") + '"><span class="storage-note">Square image used when a client installs the app from this branch. An app already on a home screen keeps the icon it was installed with.</span></div><div class="compact-field wide"><label>Equipment zones available at this gym</label><div class="summary-checks">' + zoneOptions + '</div></div><div class="compact-field wide"><label>Cardio machines available</label><div class="summary-checks">' + cardioOptions + '</div></div>' + gymKitChecklistHtml(equipment) + '<div class="compact-field wide"><label for="gymBlockedEquipment">Blocked equipment or movement keywords</label><textarea id="gymBlockedEquipment" placeholder="sled, battle rope">' + escapeHtml((equipment.blockedKeywords || []).join(", ")) + '</textarea><span class="storage-note">The generator excludes any exercise name containing one of these terms.</span></div></div><div class="tool-actions"><button class="small-btn primary" onclick="saveGymBrand()">Save gym setup</button><button class="small-btn" onclick="resetGymBrand()">Reset colors</button></div><div class="brand-preview" style="--brand-primary:' + escapeHtml(brand.primary) + '"><h4>' + escapeHtml(brand.name) + '</h4><p>' + escapeHtml(brand.sub) + '</p></div><div class="capability-note"><strong>Current tenant link:</strong> ' + (portalUrl ? escapeHtml(portalUrl) : 'Open a branch while signed in to see its link.') + '<br>Use a different gym slug—or later a verified custom domain—to load a different brand, equipment bank, staff, and client records. Only an owner can change shared gym setup.</div></section></div>';
 }
 async function persistOrganizationAppearance(brand,equipment,localMessage) {
   if (window.fit4lifeCloudOrganizationId && typeof window.fit4lifeCloudSaveOrganizationSettings === "function") return await window.fit4lifeCloudSaveOrganizationSettings(brand,equipment);

@@ -18,6 +18,32 @@ const BRANCH_UNSET_NAME = "Training Portal";
 let branchManifestUrl = "";
 let branchIdentityApplied = "";
 
+/* The gate's dress, set on <html> before first paint. "branch" only when this load's
+   URL named one - a cached brand is not a reason to wear somebody else's gym. */
+function gateIdentityMode() {
+  try {
+    const attr = document.documentElement && document.documentElement.getAttribute("data-gate-identity");
+    if (attr === "branch" || attr === "platform") return attr;
+  } catch (_) {}
+  try {
+    const gym = new URLSearchParams(window.location.search || "").get("gym");
+    return gym && String(gym).trim() ? "branch" : "platform";
+  } catch (_) { return "platform"; }
+}
+
+/* A resolved membership is the only authority for a branch. */
+function membershipResolved() {
+  try { return Boolean(window.fit4lifeCloudOrganizationId); } catch (_) { return false; }
+}
+
+/* Pre-auth on a bare URL the cached brand must not name the installed app, or the
+   platform gate itself installs as the last branch this device happened to resolve. */
+function identityBrandSource(brand) {
+  if (membershipResolved()) return brand;
+  if (gateIdentityMode() === "branch") return brand;
+  return null;
+}
+
 function absoluteAssetUrl(path) {
   try { return new URL(String(path || ""), window.location.origin + "/").href; }
   catch (_) { return String(path || ""); }
@@ -79,7 +105,7 @@ function branchManifestJson(identity) {
 
 function applyBranchIdentity(brand) {
   if (typeof document === "undefined" || !document.head) return null;
-  const identity = branchIdentityFor(brand);
+  const identity = branchIdentityFor(identityBrandSource(brand));
   const signature = [identity.name, identity.shortName, identity.icon, identity.iconMaskable].join("|");
   if (signature === branchIdentityApplied) return identity;
   branchIdentityApplied = signature;

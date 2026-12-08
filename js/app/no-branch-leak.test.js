@@ -122,8 +122,55 @@ t("a trainer-sent invite is stamped from the active branch",
   /function invitingOrganizationSlug\(\)[\s\S]{0,200}cloudOrganizationSlug \|\| portalOrganizationSlug/.test(cs), true);
 t("the emailed link carries the active branch",
   /function authRedirectUrl\(\)[\s\S]{0,700}const gym = cloudOrganizationSlug \|\| requestedPortalSlug\(\)/.test(cs), true);
-t("only the pre-sign-in portal load trusts the URL parameter",
-  (cs.match(/requestedPortalSlug\(\)/g) || []).length, 3);
+/* A bare count said nothing about WHICH sites, so a legitimate new reader looked identical
+   to a leak. The three callers are named instead, and the count stays as the tripwire for a
+   fourth appearing unreviewed. */
+t("the invite link is one of the three callers",
+  /const gym = cloudOrganizationSlug \|\| requestedPortalSlug\(\)/.test(cs), true);
+t("the pre-sign-in portal load is another",
+  /const requested = requestedPortalSlug\(\);/.test(cs), true);
+/* pickMembership reads it to NARROW trust: a remembered slug resolved an org id, and that
+   id was picking the branch. Only a link on this load may. */
+t("pickMembership gates the portal tiebreaker on a link present this load",
+  /if \(portalOrganizationId && requestedPortalSlug\(\)\) \{/.test(cs), true);
+t("and nothing else reads the URL parameter",
+  (cs.match(/requestedPortalSlug\(\)/g) || []).length, 4);
+
+/* ---- the front door resolves nobody ----
+   V192 stopped the gate SHOWING a customer. It still RESOLVED one: a slug pinned on an
+   earlier visit re-resolved fit-4-life, cached its brand and equipment, and pointed
+   portalOrganizationId at it - so a stranger on the bare url joined BYU-Idaho. */
+t("the is_default retry is gone, so no row can be the front door",
+  /requested_slug: null, requested_hostname: null/.test(cs), false);
+t("only two resolve_gym_portal call sites remain",
+  (cs.match(/rpc\("resolve_gym_portal"/g) || []).length, 2);
+t("the hostname is sent only when it is not the front door",
+  /requested_hostname: askHostname \? hostname : null/.test(cs), true);
+t("a front-door host is never asked to resolve a branch",
+  /const askHostname = !requested && !frontDoorHostname\(hostname\)/.test(cs), true);
+t("localhost and preview builds count as the front door",
+  /name === "localhost"[\s\S]{0,160}vercel\\.app/.test(cs), true);
+t("nothing resolved means nothing kept",
+  /if \(!frontDoorEarnedBranch\) return clearUnresolvedPortalBrand\(\)/.test(cs), true);
+t("and a slug that names nothing is not a branch either",
+  /if \(!context\) return clearUnresolvedPortalBrand\(\)/.test(cs), true);
+t("only an explicit link pins the install",
+  /if \(requested\) rememberPortalSlug\(context\.slug \|\| requested\)/.test(cs), true);
+t("the pin carries proof it was earned, so pre-rule pins are ignored once",
+  /row && row\.earned === true/.test(cs), true);
+t("public registration is closed until a branch opens it",
+  /let portalPublicRegistrationEnabled = false;/.test(cs), true);
+/* fit4life_email_is_preapproved is SECURITY DEFINER, granted to anon, and reads a null
+   target_organization as "search every organization". */
+t("the roster oracle is refused before it is asked, not after",
+  cs.indexOf('if (!portalOrganizationId) {') < cs.indexOf('rpc("fit4life_email_is_preapproved"'), true);
+t("and is never asked with a null organization",
+  /target_organization: portalOrganizationId \|\| null/.test(cs), false);
+t("the stale-settings refresh does not re-resolve the front door every minute",
+  /if \(cloudClient && frontDoorEarnedBranch\) loadPortalContext\(\)/.test(cs), true);
+t("signing out drops the branch the device was standing in",
+  /rememberBranchId\(""\);\s*\n\s*rememberPortalSlug\(""\);/.test(cs), true);
+
 
 /* A mismatched slug must never be displayed over another branch's data. */
 t("a mismatched ?gym= is dropped", /portalOrganizationId !== membership\.organization_id/.test(cs), true);

@@ -101,8 +101,25 @@ async function initBranchSwitcher() {
   if (branchChoicePending()) renderBranchChoiceGate();
 }
 
+/* Several memberships resolved and none chosen. cloud-ready never fires on that path, so
+   the chooser needs its own signal. The gate is already dismissed by the time this runs. */
+async function openBranchChoice() {
+  if (typeof window.fit4lifeLoadBranches !== "function") return false;
+  try { await window.fit4lifeLoadBranches(true); } catch (_) { return false; }
+  syncBranchSwitcher();
+  /* Nothing is chosen, so the app wears the platform while she picks. */
+  try { if (typeof applyBranchIdentity === "function") applyBranchIdentity(null); } catch (_) {}
+  return renderBranchChoiceGate();
+}
+
 if (typeof window !== "undefined" && window.addEventListener) {
   window.addEventListener("fit4life-cloud-ready", () => { initBranchSwitcher(); });
+  window.addEventListener("fit4life-branch-choice", () => {
+    openBranchChoice().then((shown) => {
+      // No rows to choose from: put the gate back rather than leaving a blank app.
+      if (!shown && typeof window.fit4lifeCloudShowAuthMode === "function") window.fit4lifeCloudShowAuthMode("signin");
+    });
+  });
   if (window.fit4lifeCloudReady) initBranchSwitcher();
 }
 

@@ -1,6 +1,6 @@
-const CACHE_NAME = "fit4life-shell-2026-12-07-v191-icon-legibility";
+const CACHE_NAME = "fit4life-shell-2026-12-07-v193-front-door";
 const SUPABASE_SDK = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.9";
-const ASSET_VERSION = "20261207-v191-icon-legibility";
+const ASSET_VERSION = "20261207-v193-front-door";
 const SHELL = [
   "/",
   "/index.html",

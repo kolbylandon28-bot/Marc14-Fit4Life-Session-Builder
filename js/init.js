@@ -1,8 +1,11 @@
+/* Same rule as the gate: a cached brand is not a reason to offer a stranger somebody
+   else's gym on their home screen. */
 function installBrandName() {
   try {
+    if (typeof gateShowsBranch === "function" && !gateShowsBranch()) return "Of Our Making";
     const brand = JSON.parse(localStorage.getItem("fit4life_gym_brand_v1") || "{}");
-    return String(brand && brand.name ? brand.name : "FIT4LIFE");
-  } catch (_) { return "FIT4LIFE"; }
+    return String(brand && brand.name ? brand.name : "Of Our Making");
+  } catch (_) { return "Of Our Making"; }
 }
 
 /* ---------- secondary menus ---------- */

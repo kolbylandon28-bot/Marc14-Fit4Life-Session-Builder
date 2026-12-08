@@ -26,11 +26,17 @@
 <meta property="og:url" content="https://app.ofourmaking.com/">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="manifest" href="manifest.webmanifest?v=20261207-v191-icon-legibility">
+<link rel="manifest" href="manifest.webmanifest?v=20261207-v193-front-door">
 <link rel="icon" href="theme-assets/oom-mark-512.png" type="image/png">
 <link rel="apple-touch-icon" href="theme-assets/oom-mark-512.png">
-<title>Training Portal — Session Builder</title>
-<link rel="stylesheet" href="styles.css?v=20261207-v191-icon-legibility">
+<title>Of Our Making — Training Platform</title>
+<script>
+/* Set before first paint. The gate wears the platform unless the URL names a branch,
+   so a cached brand cannot dress the sign-in screen as somebody else's gym. */
+(function(){var m="platform";try{var g=new URLSearchParams(location.search).get("gym");if(g&&String(g).trim())m="branch";}catch(_){}
+document.documentElement.setAttribute("data-gate-identity",m);})();
+</script>
+<link rel="stylesheet" href="styles.css?v=20261207-v193-front-door">
 <style>
 .branch-switcher{position:relative;flex:0 0 auto}
 .branch-switcher-btn{display:inline-flex;align-items:center;gap:7px;max-width:210px;border:1px solid var(--line);background:var(--slate-2);color:var(--text-dim);border-radius:7px;padding:8px 10px;font:700 11px var(--display);letter-spacing:.06em;text-transform:uppercase;cursor:pointer;transition:border-color .16s ease,color .16s ease}
@@ -66,8 +72,10 @@
 
 <div class="cloud-auth-gate open" id="cloudAuthGate" role="dialog" aria-modal="true" aria-labelledby="cloudAuthTitle">
   <div class="cloud-auth-card">
-    <div class="cloud-auth-brand">TRAINING PORTAL</div>
-    <div class="cloud-auth-kicker">Secure shared training system</div>
+    <div class="cloud-auth-credit"><img src="theme-assets/oom-mark-192.png" alt="" width="18" height="18" decoding="async"><span>Of Our Making</span></div>
+    <div class="cloud-auth-platform"><img src="theme-assets/oom-wordmark.png" alt="Of Our Making" width="870" height="322" decoding="async"></div>
+    <div class="cloud-auth-brand" data-gate-brand>OF OUR MAKING</div>
+    <div class="cloud-auth-kicker" data-gate-kicker>Training platform</div>
     <h1 id="cloudAuthTitle">Sign in to your workspace</h1>
     <p id="cloudAuthIntro">Access your workouts and progress from any device.</p>
     <div class="cloud-auth-tabs" id="cloudAuthTabs">
@@ -81,7 +89,7 @@
         <label class="cloud-auth-checkbox cloud-remember-choice"><input id="cloudRememberSignIn" type="checkbox" checked><span><b>Stay signed in on this device</b><small>Keep me signed in after I close the browser. Turn this off on a shared computer.</small></span></label>
       </div>
       <button class="cloud-auth-submit" id="cloudAuthSubmit" onclick="fit4lifeCloudSignIn()">Sign in securely</button>
-      <div class="cloud-auth-actions"><button class="cloud-auth-link" type="button" onclick="fit4lifeCloudShowAuthMode('reset')">Forgot password?</button><button class="cloud-auth-link" type="button" onclick="fit4lifeCloudShowAuthMode('signup')">Create a client account</button><button class="cloud-auth-link" type="button" onclick="fit4lifeCloudShowAuthMode('trainer_signup')" data-module="staff">Request trainer access</button></div>
+      <div class="cloud-auth-actions"><button class="cloud-auth-link" type="button" onclick="fit4lifeCloudShowAuthMode('reset')">Forgot password?</button><button class="cloud-auth-link" type="button" data-branch-signup onclick="fit4lifeCloudShowAuthMode('signup')">Create a client account</button><button class="cloud-auth-link" type="button" data-branch-signup onclick="fit4lifeCloudShowAuthMode('trainer_signup')" data-module="staff">Request trainer access</button></div>
     </div>
     <div class="cloud-auth-panel" id="cloudSignUpPanel">
       <div class="cloud-auth-fields">
@@ -179,7 +187,7 @@
   <!-- LEVEL 1: ROLE GATE -->
   <section class="view active" id="view-home">
     <div class="role-hero hero">
-      <div class="granite-logo-lockup" aria-label="Portal" data-brand-label><div class="granite-logo-main" data-brand-name>FIT 4 LIFE</div><div class="granite-logo-sub">Professional Training System</div></div>
+      <div class="granite-logo-lockup" aria-label="Portal" data-brand-label><div class="granite-logo-main" data-brand-name>FIT 4 LIFE</div><div class="granite-logo-sub" data-brand-sub>Professional Training System</div></div>
       <div class="role-hero-copy" id="roleHeroCopy">
         <h1>How are you using<br><span class="grad-text"><span data-brand-name>FIT4LIFE</span> today?</span></h1>
         <p>Owners can open the coaching workspace or verify the client experience. Trainer accounts open the coaching workspace directly, and clients open only their own record.</p>
@@ -1389,36 +1397,36 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.9"></script>
-<script src="cloud-sync.js?v=20261207-v191-icon-legibility"></script>
-<script src="js/engine/exercise-library.js?v=20261207-v191-icon-legibility"></script>
-<script src="js/engine/session-engine.js?v=20261207-v191-icon-legibility"></script>
-<script src="js/engine/session-builders.js?v=20261207-v191-icon-legibility"></script>
-<script src="js/engine/personalization.js?v=20261207-v191-icon-legibility"></script>
-<script src="js/engine/booking-import.js?v=20261207-v191-icon-legibility"></script>
-<script src="js/app/navigation.js?v=20261207-v191-icon-legibility"></script>
-<script src="js/app/program-app.js?v=20261207-v191-icon-legibility"></script>
-<script src="js/app/forms.js?v=20261207-v191-icon-legibility"></script>
-<script src="js/engine/generation.js?v=20261207-v191-icon-legibility"></script>
-<script src="js/app/rendering.js?v=20261207-v191-icon-legibility"></script>
-<script src="js/app/calculations-timers.js?v=20261207-v191-icon-legibility"></script>
-<script src="js/engine/multiweek-programs.js?v=20261207-v191-icon-legibility"></script>
-<script src="js/app/readiness-progress.js?v=20261207-v191-icon-legibility"></script>
-<script src="js/app/client-consultation.js?v=20261207-v191-icon-legibility"></script>
-<script src="js/trainer/trainer-hub.js?v=20261207-v191-icon-legibility"></script>
-<script src="js/app/branch-identity.js?v=20261207-v191-icon-legibility"></script>
-<script src="js/trainer/coaching-support.js?v=20261207-v191-icon-legibility"></script>
-<script src="js/app/role-governance.js?v=20261207-v191-icon-legibility"></script>
-<script src="js/app/action-calendar.js?v=20261207-v191-icon-legibility"></script>
-<script src="js/app/workout-feedback-reports.js?v=20261207-v191-icon-legibility"></script>
-<script src="js/app/booking-import-ui.js?v=20261207-v191-icon-legibility"></script>
-<script src="js/app/trainer-audits.js?v=20261207-v191-icon-legibility"></script>
-<script src="js/app/area-art.js?v=20261207-v191-icon-legibility"></script>
-<script src="js/app/training-locations.js?v=20261207-v191-icon-legibility"></script>
-<script src="js/app/branch-switcher.js?v=20261207-v191-icon-legibility"></script>
-<script src="js/app/work-areas.js?v=20261207-v191-icon-legibility"></script>
-<script src="js/app/area-tools.js?v=20261207-v191-icon-legibility"></script>
-<script src="js/app/walkthrough.js?v=20261207-v191-icon-legibility"></script>
-<script src="js/app/intro-video.js?v=20261207-v191-icon-legibility"></script>
-<script src="js/init.js?v=20261207-v191-icon-legibility"></script>
+<script src="cloud-sync.js?v=20261207-v193-front-door"></script>
+<script src="js/engine/exercise-library.js?v=20261207-v193-front-door"></script>
+<script src="js/engine/session-engine.js?v=20261207-v193-front-door"></script>
+<script src="js/engine/session-builders.js?v=20261207-v193-front-door"></script>
+<script src="js/engine/personalization.js?v=20261207-v193-front-door"></script>
+<script src="js/engine/booking-import.js?v=20261207-v193-front-door"></script>
+<script src="js/app/navigation.js?v=20261207-v193-front-door"></script>
+<script src="js/app/program-app.js?v=20261207-v193-front-door"></script>
+<script src="js/app/forms.js?v=20261207-v193-front-door"></script>
+<script src="js/engine/generation.js?v=20261207-v193-front-door"></script>
+<script src="js/app/rendering.js?v=20261207-v193-front-door"></script>
+<script src="js/app/calculations-timers.js?v=20261207-v193-front-door"></script>
+<script src="js/engine/multiweek-programs.js?v=20261207-v193-front-door"></script>
+<script src="js/app/readiness-progress.js?v=20261207-v193-front-door"></script>
+<script src="js/app/client-consultation.js?v=20261207-v193-front-door"></script>
+<script src="js/trainer/trainer-hub.js?v=20261207-v193-front-door"></script>
+<script src="js/app/branch-identity.js?v=20261207-v193-front-door"></script>
+<script src="js/trainer/coaching-support.js?v=20261207-v193-front-door"></script>
+<script src="js/app/role-governance.js?v=20261207-v193-front-door"></script>
+<script src="js/app/action-calendar.js?v=20261207-v193-front-door"></script>
+<script src="js/app/workout-feedback-reports.js?v=20261207-v193-front-door"></script>
+<script src="js/app/booking-import-ui.js?v=20261207-v193-front-door"></script>
+<script src="js/app/trainer-audits.js?v=20261207-v193-front-door"></script>
+<script src="js/app/area-art.js?v=20261207-v193-front-door"></script>
+<script src="js/app/training-locations.js?v=20261207-v193-front-door"></script>
+<script src="js/app/branch-switcher.js?v=20261207-v193-front-door"></script>
+<script src="js/app/work-areas.js?v=20261207-v193-front-door"></script>
+<script src="js/app/area-tools.js?v=20261207-v193-front-door"></script>
+<script src="js/app/walkthrough.js?v=20261207-v193-front-door"></script>
+<script src="js/app/intro-video.js?v=20261207-v193-front-door"></script>
+<script src="js/init.js?v=20261207-v193-front-door"></script>
 </body>
 </html>

@@ -302,6 +302,28 @@ html[data-portal-theme="independence"]{--theme-scene:url("theme-assets/independe
   .cloud-auth-card{position:relative;z-index:1;margin:auto;width:min(470px,100%);border:1px solid color-mix(in srgb,var(--blue-bright) 22%,transparent);border-radius:16px;background:linear-gradient(150deg,rgba(27,28,34,.97),rgba(11,12,16,.98));box-shadow:0 30px 90px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.04);padding:30px}
   .cloud-auth-brand{font:italic 800 42px/1.02 var(--display);text-transform:uppercase;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
   .cloud-auth-kicker{margin-top:9px;color:var(--text-faint);font:600 9px var(--mono);letter-spacing:.2em;text-transform:uppercase}
+
+  /* ---------- gate identity ----------
+     Platform is the default dress. A branch only gets the gate when the URL named it. */
+  .cloud-auth-platform{display:none}
+  .cloud-auth-platform img{display:block;width:min(300px,100%);height:auto}
+  .cloud-auth-credit{display:none;align-items:center;gap:7px;margin-bottom:15px;color:var(--text-faint);font:600 9px var(--mono);letter-spacing:.16em;text-transform:uppercase}
+  .cloud-auth-credit img{flex:0 0 auto;width:18px;height:18px;opacity:.85}
+
+  html[data-gate-identity="platform"] .cloud-auth-platform{display:block}
+  html[data-gate-identity="platform"] .cloud-auth-brand{display:none}
+  /* subtree scope, not :root - applyGymBrand writes the cached brand inline on <html> */
+  html[data-gate-identity="platform"] .cloud-auth-gate{
+    --blue:#8E9AA8;--blue-bright:#D8DEE6;--blue-deep:#2A3038;
+    --grad:linear-gradient(160deg,#EAEFF5 0%,#B9C4D0 50%,#6E7985 100%);
+    --blue-glow:color-mix(in srgb,#D8DEE6 20%,transparent);
+    --on-brand:#0B0D11;
+    --event-accent:#D8DEE6;--event-accent-2:#7C8795;
+    --theme-scene:none}
+  html[data-gate-identity="platform"] .cloud-auth-gate::before,
+  html[data-gate-identity="platform"] .cloud-auth-gate::after{content:none}
+
+  html[data-gate-identity="branch"] .cloud-auth-credit{display:flex}
   .cloud-auth-card h1{margin-top:30px;font:italic 800 34px/1 var(--display);text-transform:uppercase}
   .cloud-auth-card>p{margin-top:9px;color:var(--text-dim);font-size:13px;line-height:1.55}
   .cloud-auth-fields{display:grid;gap:13px;margin-top:23px}
@@ -332,7 +354,7 @@ html[data-portal-theme="independence"]{--theme-scene:url("theme-assets/independe
   .cloud-auth-request-meta{display:grid;gap:6px;margin:17px 0;text-align:left}
   .cloud-auth-request-meta div{display:flex;justify-content:space-between;gap:12px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#090a0e;font-size:10px;color:var(--text-faint)}
   .cloud-auth-request-meta b{color:var(--text);font-weight:600;text-align:right}
-  @media(max-width:560px){.cloud-auth-card{padding:23px 19px}.cloud-auth-row{grid-template-columns:1fr}.cloud-auth-card h1{font-size:29px}.cloud-auth-brand{font-size:37px}}
+  @media(max-width:560px){.cloud-auth-card{padding:23px 19px}.cloud-auth-row{grid-template-columns:1fr}.cloud-auth-card h1{font-size:29px}.cloud-auth-brand{font-size:37px}.cloud-auth-platform img{width:min(240px,100%)}}
 
   @media(max-width:720px){body::before,body::after,.cloud-auth-gate::before,.cloud-auth-gate::after{font-size:var(--brand-watermark-size-sm,45vw);top:48%}.portal-theme-scene::before{background-position:center calc(100% + 10px);background-size:850px auto}.portal-theme-particles i:nth-child(n+8){display:none}.cloud-status{max-width:105px}.cloud-account-btn{padding:7px 8px;font-size:10px}.topbar-inner{padding-left:12px;padding-right:12px;gap:8px}.brand-sub{display:none}.brand-name{font-size:16px}.portal-context,.portal-theme-badge{display:none!important}
   /* "Tutorials" is a great deal wider than the single character it replaced, and the topbar

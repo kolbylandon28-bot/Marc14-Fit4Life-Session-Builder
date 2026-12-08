@@ -23,12 +23,14 @@ const grab = (src, name) => {
 };
 
 /* ---- pickMembership: the refuse-to-guess rule ---- */
-function runPick(rows, { stored = "", portal = "" } = {}) {
-  const win = {};
+/* urlSlug is the ?gym= on THIS load. portal is the resolved org id, which may have come
+   from a slug remembered from an earlier visit - those are now different things. */
+function runPick(rows, { stored = "", portal = "", urlSlug = "" } = {}) {
+  const win = { location: { search: urlSlug ? "?gym=" + urlSlug : "" } };
   const localStorage = { getItem: () => stored || null, setItem() {}, removeItem() {} };
-  const fn = new Function("localStorage", "ACTIVE_BRANCH_KEY", "portalOrganizationId", "window",
-    grab(cloudSrc, "storedBranchId") + grab(cloudSrc, "pickMembership") + "; return pickMembership;"
-  )(localStorage, "k", portal, win);
+  const fn = new Function("localStorage", "ACTIVE_BRANCH_KEY", "portalOrganizationId", "window", "URLSearchParams",
+    grab(cloudSrc, "storedBranchId") + grab(cloudSrc, "requestedPortalSlug") + grab(cloudSrc, "pickMembership") + "; return pickMembership;"
+  )(localStorage, "k", portal, win, URLSearchParams);
   return { picked: fn(rows), needsChoice: win.fit4lifeBranchChoiceNeeded === true };
 }
 const byui = { organization_id: "org-byui", role: "owner" };
@@ -42,8 +44,19 @@ t("two memberships ask instead", runPick([byui, journey]).needsChoice, true);
 t("a remembered branch wins", runPick([byui, journey], { stored: "org-journey" }).picked, journey);
 t("a remembered branch asks nothing", runPick([byui, journey], { stored: "org-journey" }).needsChoice, false);
 t("a stale remembered branch still asks", runPick([byui, journey], { stored: "org-gone" }).needsChoice, true);
-t("a ?gym= link resolves it", runPick([byui, journey], { portal: "org-byui" }).picked, byui);
-t("the remembered branch beats the link", runPick([byui, journey], { stored: "org-journey", portal: "org-byui" }).picked, journey);
+t("a ?gym= link resolves it", runPick([byui, journey], { portal: "org-byui", urlSlug: "fit-4-life" }).picked, byui);
+t("the remembered branch beats the link", runPick([byui, journey], { stored: "org-journey", portal: "org-byui", urlSlug: "fit-4-life" }).picked, journey);
+
+/* The owner opened the bare url and landed in BYU-Idaho every time, because a slug stored
+   on an earlier visit resolved an org id and that id picked the branch for him. A link is
+   a decision someone made this load; a remembered slug is not. */
+t("a portal org resolved WITHOUT a link on this load does not pick the branch",
+  runPick([byui, journey], { portal: "org-byui" }).picked, null);
+t("it asks instead", runPick([byui, journey], { portal: "org-byui" }).needsChoice, true);
+t("and a single membership is still silent, link or no link",
+  runPick([byui], { portal: "org-byui" }).picked, byui);
+t("an empty ?gym= is not a link",
+  runPick([byui, journey], { portal: "org-byui", urlSlug: "" }).needsChoice, true);
 
 /* ---- moduleEnabled: defaults come from org_type, so no data migration ---- */
 function runModule(orgType, modules) {
