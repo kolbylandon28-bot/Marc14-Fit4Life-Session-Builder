@@ -1,6 +1,6 @@
-const CACHE_NAME = "fit4life-shell-2026-12-08-v199-hash-routing";
+const CACHE_NAME = "fit4life-shell-2026-12-09-v200-ux-small-fixes";
 const SUPABASE_SDK = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.9";
-const ASSET_VERSION = "20261208-v199-hash-routing";
+const ASSET_VERSION = "20261209-v200-ux-small-fixes";
 const SHELL = [
   "/",
   "/index.html",
@@ -43,6 +43,7 @@ const SHELL = [
   "/dark-rock-background-v2.jpg",
   "/theme-assets/journey-wordmark.png",
   "/theme-assets/oom-wordmark.png",
+  "/theme-assets/oom-logo-watermark.jpg",
   "/theme-assets/oom-mark-512.png",
   "/theme-assets/oom-mark-192.png",
   "/theme-assets/oom-mark-maskable-512.png",

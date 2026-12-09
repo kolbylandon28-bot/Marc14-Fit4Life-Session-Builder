@@ -52,7 +52,13 @@ function openClientCheckIn(reviewType,assignmentId) {
   if (byId("checkInPainTrend")) byId("checkInPainTrend").value = "none";
   if (byId("checkInRecoveryNote")) byId("checkInRecoveryNote").value = "";
   setCheckInSubmitSent(false);
-  setTimeout(() => byId("checkInLookup").focus(),20);
+  /* An already-identified client is not asked who they are. The lookup, and the keyboard its
+     autofocus raises, is only for a device with no active client; the matched name still
+     shows on the form head. */
+  const self = typeof activeClientProfile === "function" ? activeClientProfile() : null;
+  if (byId("checkInIdentity")) byId("checkInIdentity").hidden = Boolean(self);
+  if (self) selectCheckInProfile(self.id);
+  else setTimeout(() => byId("checkInLookup").focus(),20);
 }
 /* Every scale opens blank on purpose. A pre-answered 3 is the pain field's defect one
    column over: the trainer cannot tell a measurement from a skipped row. Blank also stops
