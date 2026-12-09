@@ -207,3 +207,11 @@
 - **Fix cost:** one line, but it changes every screen with a disabled small button, so it wants one pass of eyes on the trainer side before shipping
 - **Confidence:** verified in CSS; visual effect unverified
 - **Status:** OPEN (noticed while implementing UX-011; deliberately not fixed there - app-wide styling change, not part of that finding)
+
+## 2026-12-08 | UX-ROADMAP phase 4 build (hash routing), not a research run
+
+### ROADMAP-P4 | hash routing for all 20 views and 21 coach destinations
+- **Was:** zero `pushState`/`replaceState`/`popstate`/`hashchange` in the repo, re-verified before building. 68 surfaces at one URL, the installed Android back gesture exited the app mid-set, no screen could be linked, and `navigation.js:69` ran `window.scrollTo(0,0)` on every navigation.
+- **Status:** DONE 2026-12-08 (v199-hash-routing, not deployed). New `js/app/router.js` (218 lines) wraps `window.show` as the outermost wrapper (after both work-areas.js wrappers, before `js/init.js`) and wraps `routeAuthenticatedWorkspace` to hold a deep link until auth, branch and role resolve. `js/app/navigation.js:69-70`: `scrollTo(0,0)` replaced by `routeRestoreScroll(currentView)` with the old call as the fallback. `js/app/program-app.js:5-20,85,226,245,251`: the three client sub-tab variables persist to sessionStorage (`fit4life_client_subtab_v1`), restored once per load in `renderClientAppView`. `index.html:1431` script tag, `sw.js:20` precache entry. New `js/app/router.test.js` (124 checks). No call site of `show()` was touched.
+- **Branches:** all four. Routing earns no `PROGRAMMING_POLICY` key and no route name contains a branch identity (tested). The only branch-sensitive routes are the coach destinations, gated through the rail's own `navKeyAllowedHere` (`work-areas.js:618`): on **journey** (`org_type employer`, facility/timeclock/audits/staff all false) `#/coach/areas|files|archive|hours|audits|team|access` and `#/area` fall back to `#/coach`; on **fit-4-life** (university), **of-our-making** (gym) and **skeleton** (unset, defaults to gym) all 21 open.
+- **Still open from phase 4:** `document.title` is still written once by `applyGymBrand` and never per route; the tab bar still does not stay on checkin and tools; `manifest.webmanifest` still has `start_url "/"` and no `shortcuts`.

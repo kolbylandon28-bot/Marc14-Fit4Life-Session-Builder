@@ -1,6 +1,6 @@
-const CACHE_NAME = "fit4life-shell-2026-12-08-v198-client-ux-fixes";
+const CACHE_NAME = "fit4life-shell-2026-12-08-v199-hash-routing";
 const SUPABASE_SDK = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.9";
-const ASSET_VERSION = "20261208-v198-client-ux-fixes";
+const ASSET_VERSION = "20261208-v199-hash-routing";
 const SHELL = [
   "/",
   "/index.html",
@@ -17,6 +17,7 @@ const SHELL = [
   "/js/app/work-areas.js?v=" + ASSET_VERSION,
   "/js/app/area-tools.js?v=" + ASSET_VERSION,
   "/js/app/walkthrough.js?v=" + ASSET_VERSION,
+  "/js/app/router.js?v=" + ASSET_VERSION,
   "/js/app/workout-feedback-reports.js?v=" + ASSET_VERSION,
   // Every script index.html loads, in load order. These were served network-first and
   // cached only after a successful online fetch, so a cold start straight after a deploy

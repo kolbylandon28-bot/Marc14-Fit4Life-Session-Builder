@@ -66,7 +66,8 @@ function show(view) {
   syncTrainerClientPreviewBar();
   if (portalRole === "trainer" && trainerIsUnlocked()) renderTrainerAttention();
   if (typeof syncRoleGovernanceControls === "function") syncRoleGovernanceControls();
-  window.scrollTo(0, 0);
+  // Per-route scroll memory; the top of the page is only right for a route nobody has read yet.
+  if (typeof routeRestoreScroll === "function") routeRestoreScroll(currentView); else window.scrollTo(0, 0);
 }
 function selectPortalRole(role) {
   const signedInRole = window.fit4lifeCloudRole || "";

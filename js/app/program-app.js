@@ -2,6 +2,22 @@
 let clientProgressSection = "overview";
 let clientProgramWeek = 1;
 let activeWorkout = null;
+/* The three sub-tab choices were plain variables, so a reload emptied the room the client
+   left something in. sessionStorage, not the URL: the day is keyed to a profile id and no
+   client identifier belongs in an address bar. */
+const CLIENT_SUBTAB_KEY = "fit4life_client_subtab_v1";
+function readClientSubTabState() { try { const value = JSON.parse(sessionStorage.getItem(CLIENT_SUBTAB_KEY) || "{}"); return value && typeof value === "object" ? value : {}; } catch (_) { return {}; } }
+function writeClientSubTabState(patch) { try { sessionStorage.setItem(CLIENT_SUBTAB_KEY,JSON.stringify(Object.assign(readClientSubTabState(),patch))); } catch (_) {} }
+function restoreClientSubTabState(profile) {
+  if (restoreClientSubTabState.done) return; restoreClientSubTabState.done = true;
+  const saved = readClientSubTabState();
+  if (["overview","performance","body","goals"].includes(saved.progressSection)) {
+    clientProgressSection = saved.progressSection;
+    document.querySelectorAll('[data-client-progress]').forEach((button) => button.classList.toggle('on',button.dataset.clientProgress === clientProgressSection));
+  }
+  if (Number(saved.programWeek) > 0) clientProgramWeek = Number(saved.programWeek);
+  if (profile && saved.selectedFor === profile.id && saved.selectedDay != null) { renderClientProgram.selectedFor = profile.id; renderClientProgram.selectedDay = Number(saved.selectedDay) || 0; }
+}
 function clientAssignedSession(assignment,profile) {
   if (!assignment || !assignment.session) return null;
   const plans = workoutPlans(assignment.session), match = plans.find((plan) => plan.session && plan.session.spec && (plan.session.spec.profileId === profile.id || clientMatches(plan.session.spec.client,profile.name)));
@@ -66,6 +82,7 @@ function updateClientRecoveryReminder(profile) {
 }
 function renderClientAppView(view) {
   const profile = activeClientProfile(); if (!profile) { openClientWorkout(); return; }
+  restoreClientSubTabState(profile);
   document.querySelectorAll(".client-avatar-shared").forEach((avatar) => avatar.textContent = clientInitials(profile));
   if (view === "client-home") renderClientHome(profile);
   else if (view === "client-program") renderClientProgram(profile);
@@ -206,7 +223,7 @@ function clientDayState(profile,assignment,isToday,index) {
   if (!scheduled) return 'scheduled';
   return scheduled < new Date(new Date().toDateString()) ? 'missed' : 'scheduled';
 }
-function setClientProgramWeek(week) { clientProgramWeek = Number(week) || 1; const profile = activeClientProfile(); if (profile) renderClientProgram(profile); }
+function setClientProgramWeek(week) { clientProgramWeek = Number(week) || 1; writeClientSubTabState({programWeek:clientProgramWeek}); const profile = activeClientProfile(); if (profile) renderClientProgram(profile); }
 function renderClientProgram(profile) {
   const out = byId("clientProgramContent"), program = clientProgramSource(profile); if (!out) return;
   if (!program) { out.innerHTML = '<div class="empty-state-polished"><b>No program assigned yet</b><p>Your coach-approved workout or multi-week program will appear here when it is ready.</p></div>'; return; }
@@ -225,13 +242,13 @@ function renderClientProgram(profile) {
   out.innerHTML = '<section class="client-card wide"><div class="client-section-label">Current program</div><h3>' + escapeHtml((program.setup.goals || profile.goals || ['general']).map((goal) => GOALS[goal] ? GOALS[goal].label : goal).join(' + ')) + '</h3><p>' + escapeHtml(week.phase && week.phase.directive || 'Follow the scheduled days and keep the main movements consistent through the phase.') + '</p><div class="hero-meta"><span>' + escapeHtml(week.phase && week.phase.name || program.setup.trainingPhase || 'Current phase') + '</span><span>Week ' + clientProgramWeek + ' of ' + program.weeks.length + '</span><span>' + completed + ' of ' + total + ' workouts complete</span></div><div class="week-strip">' + weekButtons + '</div><div class="day-grid">' + dayCards + '</div></section>' + preview
     + '<div class="client-grid"><section class="client-card"><div class="client-section-label">Upcoming workout</div><h3>' + escapeHtml(trainingDays[selectedIndex + 1] ? trainingDays[selectedIndex + 1].name : 'Next week') + '</h3><p>' + (trainingDays[selectedIndex + 1] ? escapeHtml(clientPurpose(trainingDays[selectedIndex + 1].session)) : 'Your coach will publish the next session when this week is complete.') + '</p></section><section class="client-card"><div class="client-section-label">Program progress</div><h3>' + (total ? Math.round(completed / total * 100) : 0) + '% complete</h3><p>Completed sessions are counted from saved workout sets.</p></section></div>';
 }
-function selectClientProgramDay(index) { renderClientProgram.selectedDay = Number(index) || 0; const profile = activeClientProfile(); if (profile) renderClientProgram(profile); }
+function selectClientProgramDay(index) { renderClientProgram.selectedDay = Number(index) || 0; const profile = activeClientProfile(); writeClientSubTabState({selectedDay:renderClientProgram.selectedDay,selectedFor:profile ? profile.id : ""}); if (profile) renderClientProgram(profile); }
 function renderClientWorkoutPreview(profile,session,assignment) {
   const items = clientSessionExercises(session), equipment = clientSessionEquipment(session);
   const assignmentId = assignment && assignment.id || "", ready = assignment && !["completed","reviewed"].includes(assignmentStatus(assignment));
   return '<section class="workout-preview"><article class="client-card"><div class="client-section-label">Workout preview</div><h3>' + escapeHtml((assignment && assignment.programDayName) || session.goalLabel || 'Coach-planned workout') + '</h3><div class="hero-meta"><span>' + (session.spec.minutes || 60) + ' min</span><span>' + escapeHtml(equipment.join(' · ') || 'Bodyweight') + '</span><span>' + items.length + ' exercises</span></div><p>' + escapeHtml(clientPurpose(session)) + '</p><div class="preview-list">' + items.map((item,index) => '<div class="preview-exercise"><i>' + (index + 1) + '</i><b>' + escapeHtml(item.exercise.name) + '<small style="display:block;color:var(--text-faint);margin-top:3px">' + escapeHtml(item.block.title) + '</small></b><span>' + escapeHtml((item.exercise.rx || item.block.rx).sets + ' × ' + (item.exercise.rx || item.block.rx).reps) + '</span></div>').join('') + '</div></article><aside class="client-card"><div class="client-section-label">Session options</div>' + (!assignment ? '<div class="portal-note">This program day has not been assigned by the trainer yet.</div>' : '') + '<div class="secondary-actions"><button class="small-btn primary" data-wt="client-start-workout"' + (ready ? '' : ' disabled title="Your coach has not assigned this day yet, so this button is off."') + ' onclick="startActiveWorkout(\'' + escapeHtml(profile.id) + '\',false,\'' + escapeHtml(assignmentId) + '\')">' + (assignmentStatus(assignment) === 'in_progress' ? 'Continue workout' : assignment && ["completed","reviewed"].includes(assignmentStatus(assignment)) ? 'Workout complete' : 'Start workout') + '</button><button class="small-btn" ' + (ready ? '' : 'disabled') + ' onclick="startActiveWorkout(\'' + escapeHtml(profile.id) + '\',true,\'' + escapeHtml(assignmentId) + '\')">Use shortened workout</button><button class="small-btn" onclick="openClientPainReport()">Report a limitation</button></div><p style="margin-top:12px">Isolation swaps stay inside approved groups. Major compound changes require coach permission.</p></aside></section>';
 }
-function setClientProgressSection(section) { clientProgressSection = ["overview","performance","body","goals"].includes(section) ? section : "overview"; document.querySelectorAll('[data-client-progress]').forEach((button) => button.classList.toggle('on',button.dataset.clientProgress === clientProgressSection)); const profile = activeClientProfile(); if (profile) renderClientProgress(profile); }
+function setClientProgressSection(section) { clientProgressSection = ["overview","performance","body","goals"].includes(section) ? section : "overview"; writeClientSubTabState({progressSection:clientProgressSection}); document.querySelectorAll('[data-client-progress]').forEach((button) => button.classList.toggle('on',button.dataset.clientProgress === clientProgressSection)); const profile = activeClientProfile(); if (profile) renderClientProgress(profile); }
 function renderClientProgress(profile) {
   const out = byId("clientProgressContent"); if (!out) return; /* Body scans and body goals stay name-keyed: no writer stamps profileId on either,
      so the Body sub-tab is unchanged by this and still merges same-named clients. */
