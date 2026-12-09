@@ -467,6 +467,7 @@ function brandLabelColour(primary, accent) {
   return mean > 0.42 ? "#0b0d10" : "#ffffff";
 }
 
+const PLATFORM_WATERMARK_IMAGE = "theme-assets/oom-logo-watermark.jpg";
 function applyBrandWatermark(brand) {
   const root = document.documentElement;
   if (!root || !root.style) return;
@@ -483,7 +484,11 @@ function applyBrandWatermark(brand) {
 
   /* A real logo beats letters when the branch has one. The text layers are silenced by
      giving them empty content rather than display:none, so nothing else about them moves. */
-  const image = String(brand.watermarkImage || "");
+  /* Platform wears its own logo; a branch keeps its derived letters so it stays theirs. */
+  const platformName = typeof BRANCH_DEFAULT_IDENTITY !== "undefined" ? BRANCH_DEFAULT_IDENTITY.name : "Of Our Making";
+  const onPlatform = String(brand.name || "").trim() === platformName;
+  const ownLogo = String(brand.watermarkImage || "");
+  const image = ownLogo || (onPlatform ? PLATFORM_WATERMARK_IMAGE : "");
   let layer = document.getElementById("brandWatermarkImage");
   if (image) {
     if (!layer) {
@@ -495,6 +500,7 @@ function applyBrandWatermark(brand) {
       if (document.body) document.body.insertBefore(layer, document.body.firstChild);
     }
     if (layer.getAttribute("src") !== image) layer.setAttribute("src", image);
+    layer.classList.toggle("brand-watermark-img--ink", !ownLogo);
     if (brand.watermarkImageOpacity) set("--brand-watermark-image-opacity", String(brand.watermarkImageOpacity));
   } else if (layer) {
     layer.remove();

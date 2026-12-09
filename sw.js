@@ -1,6 +1,6 @@
-const CACHE_NAME = "fit4life-shell-2026-12-09-v200-ux-small-fixes";
+const CACHE_NAME = "fit4life-shell-2026-12-09-v201-logo-watermark";
 const SUPABASE_SDK = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.9";
-const ASSET_VERSION = "20261209-v200-ux-small-fixes";
+const ASSET_VERSION = "20261209-v201-logo-watermark";
 const SHELL = [
   "/",
   "/index.html",
