@@ -11,14 +11,12 @@ function clientInitials(profile) { return String(profile && profile.name || "FL"
 function clientSessionExercises(session) { return session ? (session.blocks || []).flatMap((block) => (block.items || []).map((exercise) => ({ exercise,block }))) : []; }
 function clientSessionEquipment(session) { return [...new Set(clientSessionExercises(session).map((item) => ZONE_LABELS[item.exercise.zone] || item.exercise.zone).filter(Boolean))]; }
 function latestClientEntry(profile,type) { return loadProgress().find((entry) => entry.type === type && (entry.profileId === profile.id || clientMatches(entry.client,profile.name))) || null; }
-function clientDailyState(profile) {
-  const today = new Date().toISOString().slice(0,10), all = loadLocalObject(CLIENT_DAILY_KEY,{}), key = profile.id + ":" + today;
-  return { all,key,value:{ movement:false,hydration:false,nutrition:false,...(all[key] || {}) } };
-}
-function toggleClientHabit(key,checked) {
-  const profile = activeClientProfile(); if (!profile) return;
-  const daily = clientDailyState(profile); daily.value[key] = Boolean(checked); daily.all[daily.key] = daily.value; writeLocalObject(CLIENT_DAILY_KEY,daily.all); renderClientHome(profile);
-}
+/* The daily-habit tracker was deleted here: three checkboxes under a “Today’s habits · N/3”
+   counter, plus clientDailyState / toggleClientHabit / openClientMoreSection / renderClientMoreLegacy.
+   It had zero callers - renderClientAppView dispatches to renderClientMore - so it rendered nowhere,
+   and a daily-streak surface was one grep away from shipping without anyone deciding to.
+   CLIENT_DAILY_KEY stays declared and stays in backup/restore: dropping it from the sync map is a
+   separate data decision, and doing both at once is how a restore breaks silently. */
 function clientWorkoutStatusLabel(assignment) { return assignment ? assignmentStatusLabel(assignment) : "Waiting for your coach"; }
 function clientPurpose(session) {
   if (!session) return "Your coach has not assigned the next session yet.";
@@ -76,6 +74,93 @@ function renderClientAppView(view) {
   else if (view === "client-more") renderClientMore(profile);
   updateClientRecoveryReminder(profile);
 }
+/* The hero said "Today’s workout" whatever the date. assignmentForClient picks the newest
+   batch then its EARLIEST scheduled row, so a days-old session was framed as today’s debt.
+   An undated assignment keeps the status wording - clientDayState explains why above. */
+function clientHeroKicker(assignment) {
+  if (!assignment) return "Your workouts";
+  const raw = String(assignment.scheduledDate || "");
+  if (!raw) return clientWorkoutStatusLabel(assignment);
+  const scheduled = new Date(raw + "T12:00:00");
+  if (isNaN(scheduled.getTime())) return clientWorkoutStatusLabel(assignment);
+  const today = new Date(new Date().toDateString()), day = new Date(scheduled.toDateString());
+  const diff = Math.round((day.getTime() - today.getTime()) / 86400000);
+  if (!diff) return "Today’s workout";
+  const weekday = scheduled.toLocaleDateString(undefined,{ weekday:"long" });
+  if (diff < 0) return weekday + "’s session · still open";
+  return diff <= 6 ? "Next up · " + weekday : "Next up · " + scheduled.toLocaleDateString();
+}
+
+/* Program day 1 is not today. Until the client tapped a day card the tab opened on
+   Monday’s workout, with Monday’s Start button, whatever day it actually was.
+   Falls forward to the next scheduled weekday, then to the first training day. */
+function todaysProgramDayIndex(scheduledByWeekday,todayIndex) {
+  for (let step = 0; step < 7; step++) {
+    const scheduled = scheduledByWeekday[((Number(todayIndex) || 0) + step) % 7 + 1];
+    if (scheduled) return scheduled.dayIndex;
+  }
+  return 0;
+}
+
+/* After submitting the consultation a client landed on a Home that said nothing was
+   happening three times over - "Your next plan is coming", "Not scheduled", "Coach
+   assignment needed" - above a 62px gradient button that rendered disabled. Everything
+   below is read off the profile that already exists. No ETA and no countdown: there is
+   no SLA in this codebase and any number here would be invented. */
+const FIRST_RUN_PURPOSE = {
+  setup: "Your trainer cannot build a safe program without your answers. It takes about ten minutes and you can change them later.",
+  submitted: "Your trainer reads your answers, checks anything you flagged, and builds your first workout from them. Nothing is scheduled until they publish it.",
+  reviewed: "Your coaching team has read your answers. Your first workout appears here once they publish it.",
+};
+
+function clientFirstRunStage(profile) {
+  const data = profile && profile.consultation || {};
+  if (typeof clientConsultationComplete === "function" && !clientConsultationComplete(profile)) {
+    return { stage:"setup", kicker:"Finish your setup", headline:"Your trainer needs your answers first",
+      action:'<button class="start-workout-btn" onclick="openClientConsultation(true)">Finish setup</button>' };
+  }
+  const submitted = data.lastClientSubmittedAt || data.submittedAt || "";
+  if (data.reviewedAt && submitted && new Date(data.reviewedAt) >= new Date(submitted)) {
+    return { stage:"reviewed", kicker:"Your plan is being built", headline:"Reviewed by your coaching team",
+      action:'<button class="start-workout-btn" onclick="openClientTab(\'coach\')">Message your coach</button>' };
+  }
+  return { stage:"submitted", kicker:"With your trainer", headline:"Your answers are in the review queue",
+    action:'<button class="start-workout-btn" onclick="openClientConsultation(false)">Review your answers</button>' };
+}
+
+/* The limitation line is not reassurance - a flagged limitation really does move the
+   queue item to rank 1 (action-calendar.js). */
+function clientFirstRunFacts(profile) {
+  const data = profile && profile.consultation || {}, facts = [];
+  const trainer = String(profile && profile.assignedTrainerName || "").trim();
+  facts.push(trainer ? "With " + trainer : "Waiting for a trainer to be assigned");
+  const submitted = data.lastClientSubmittedAt || data.submittedAt || "";
+  const days = submitted ? Math.floor((Date.now() - new Date(submitted).getTime()) / 86400000) : null;
+  if (days != null && days >= 0 && !isNaN(days)) facts.push(!days ? "Submitted today" : days === 1 ? "Submitted yesterday" : "Submitted " + days + " days ago");
+  if (data.limitations && data.limitations.hasLimitations === "yes") facts.push("Limitation flagged for safety review");
+  return facts;
+}
+
+/* The four answers that actually shape the program, read back so the screen is about the
+   client's own work rather than about an absence. Degrades to fewer rows if a label is
+   renamed upstream rather than breaking. */
+const FIRST_RUN_READBACK = ["Primary goal", "Fitness level", "Exercise interests", "Limitations"];
+function clientFirstRunHeroHtml(profile) {
+  const stage = clientFirstRunStage(profile), facts = clientFirstRunFacts(profile);
+  const allRows = typeof consultationAnswerRows === "function" ? consultationAnswerRows(profile) : [];
+  const rows = allRows.filter((row) => FIRST_RUN_READBACK.includes(row[0]));
+  const readback = rows.length
+    ? '<section class="client-card wide"><div class="client-section-label">What your trainer has from you</div>'
+      + rows.map((row) => '<div class="client-action-row"><span><b>' + escapeHtml(String(row[0])) + '</b><span>' + escapeHtml(String(row[1] == null ? "Not recorded" : row[1])) + '</span></span></div>').join("")
+      + '<div class="tool-actions"><button class="small-btn" onclick="openClientConsultation(false)">Review or update</button></div></section>'
+    : '';
+  return '<section class="client-hero"><div class="hero-kicker">' + escapeHtml(stage.kicker) + '</div><h2>' + escapeHtml(stage.headline) + '</h2>'
+    + '<div class="hero-meta">' + facts.map((fact) => '<span>' + escapeHtml(fact) + '</span>').join("") + '</div>'
+    + '<p class="hero-purpose">' + escapeHtml(FIRST_RUN_PURPOSE[stage.stage] || FIRST_RUN_PURPOSE.submitted) + '</p>'
+    + stage.action + '</section>' + readback;
+}
+
+
 function renderClientHome(profile) {
   const out = byId("clientHomeContent"); if (!out) return;
   const assignment = assignmentForClient(profile.id), session = clientAssignedSession(assignment,profile);
@@ -92,7 +177,7 @@ function renderClientHome(profile) {
   const latestReceipt = latestPublishedProgressReceipt(profile), receiptCard = latestReceipt ? progressReceiptCardHtml(profile,latestReceipt,true) : '';
   const disabled = !assignment || ["completed","reviewed"].includes(assignmentStatus(assignment));
   byId("clientHomeGreeting").textContent = "Hi, " + String(profile.name).split(/\s+/)[0]; byId("clientHomeSubhead").textContent = clientWorkoutStatusLabel(assignment); byId("clientHomeAvatar").textContent = clientInitials(profile);
-  out.innerHTML = '<section class="client-hero"><div class="hero-kicker">Today’s workout</div><h2>' + escapeHtml(session ? (assignment && assignment.programDayName) || session.goalLabel || 'Coach-planned session' : 'Your next plan is coming') + '</h2><div class="hero-meta"><span>' + escapeHtml(session ? (session.spec.minutes || 60) + ' min' : 'Not scheduled') + '</span><span>' + escapeHtml(session ? clientSessionEquipment(session).slice(0,3).join(' · ') || 'Bodyweight' : 'Coach assignment needed') + '</span><span>' + escapeHtml(clientWorkoutStatusLabel(assignment)) + '</span></div><p class="hero-purpose">' + escapeHtml(clientPurpose(session)) + '</p><button class="start-workout-btn" ' + (disabled ? 'disabled' : '') + ' onclick="startActiveWorkout(\'' + escapeHtml(profile.id) + '\')">' + (assignmentStatus(assignment) === 'in_progress' ? 'Continue workout' : 'Start workout') + '</button></section>'
+  out.innerHTML = (assignment ? '<section class="client-hero"><div class="hero-kicker">' + escapeHtml(clientHeroKicker(assignment)) + '</div><h2>' + escapeHtml(session ? (assignment && assignment.programDayName) || session.goalLabel || 'Coach-planned session' : 'Your next plan is coming') + '</h2><div class="hero-meta"><span>' + escapeHtml(session ? (session.spec.minutes || 60) + ' min' : 'Not scheduled') + '</span><span>' + escapeHtml(session ? clientSessionEquipment(session).slice(0,3).join(' · ') || 'Bodyweight' : 'Coach assignment needed') + '</span><span>' + escapeHtml(clientWorkoutStatusLabel(assignment)) + '</span></div><p class="hero-purpose">' + escapeHtml(clientPurpose(session)) + '</p><button class="start-workout-btn" ' + (disabled ? 'disabled' : '') + ' onclick="startActiveWorkout(\'' + escapeHtml(profile.id) + '\',false,\'' + escapeHtml(assignment && assignment.id || '') + '\')">' + (assignmentStatus(assignment) === 'in_progress' ? 'Continue workout' : 'Start workout') + '</button></section>' : clientFirstRunHeroHtml(profile))
     + '<div class="client-grid">' + goalContractClientHtml(profile,"home")
     + (assignment && assignment.coachNote ? '<section class="client-card"><div class="client-section-label">Coach message</div><h3>Update from your coach</h3><p>' + escapeHtml(assignment.coachNote) + '</p><div class="tool-actions"><button class="small-btn" onclick="openClientTab(\'coach\')">Open coach</button></div></section>' : '')
     + receiptCard + recoveryCard + completionSummary + checkInCard + competition;
@@ -130,7 +215,10 @@ function renderClientProgram(profile) {
   const trainingDays = week.days || [], scheduledByWeekday = {};
   trainingDays.forEach((day,dayIndex) => { const dayAssignment = assignmentForProgramDay(profile.id,program.id,week.number,dayIndex + 1,day.session && day.session.sessionId), weekday = dayAssignment && Number(dayAssignment.scheduledWeekday) || inferredTrainingDays(profile,trainingDays.length)[dayIndex] || dayIndex + 1; scheduledByWeekday[weekday] = {day,dayIndex,assignment:dayAssignment}; });
   const dayCards = Array.from({length:7},(_,index) => { const scheduled = scheduledByWeekday[index + 1], day = scheduled && scheduled.day, stateName = day ? clientDayState(profile,scheduled.assignment,index === todayIndex,index) : 'rest'; return '<button class="day-card ' + stateName + (index === todayIndex ? ' today' : '') + '" ' + (day ? 'onclick="selectClientProgramDay(' + scheduled.dayIndex + ')"' : 'disabled') + '><b>' + ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][index] + '</b><span>' + (day ? escapeHtml(day.name) : 'Rest day') + '</span><span>' + (stateName === 'unscheduled' ? 'not assigned' : stateName.replace('_',' ')) + '</span></button>'; }).join('');
-  const selectedIndex = Math.min(Number(renderClientProgram.selectedDay || 0),Math.max(0,trainingDays.length - 1)), selected = trainingDays[selectedIndex] || trainingDays[0], session = selected && selected.session;
+  // A tap is remembered per client; nothing carries over to the next profile rendered.
+  if (renderClientProgram.selectedFor !== profile.id) { renderClientProgram.selectedDay = null; renderClientProgram.selectedFor = profile.id; }
+  const storedDay = renderClientProgram.selectedDay, seededDay = storedDay == null ? todaysProgramDayIndex(scheduledByWeekday,todayIndex) : storedDay;
+  const selectedIndex = Math.min(Math.max(0,Number(seededDay) || 0),Math.max(0,trainingDays.length - 1)), selected = trainingDays[selectedIndex] || trainingDays[0], session = selected && selected.session;
   const selectedAssignment = selected ? assignmentForProgramDay(profile.id,program.id,week.number,selectedIndex + 1,session && session.sessionId) : null;
   const preview = session ? renderClientWorkoutPreview(profile,session,selectedAssignment) : '<div class="empty-state-polished"><b>Rest day</b><p>Recovery is part of the program. Your next scheduled workout is shown above.</p></div>';
   const programAssignments = assignmentsForClient(profile.id).filter((item) => item.programId === program.id), completed = programAssignments.filter((item) => ["completed","reviewed"].includes(assignmentStatus(item))).length, total = program.weeks.reduce((sum,item) => sum + (item.days || []).length,0);
@@ -145,7 +233,9 @@ function renderClientWorkoutPreview(profile,session,assignment) {
 }
 function setClientProgressSection(section) { clientProgressSection = ["overview","performance","body","goals"].includes(section) ? section : "overview"; document.querySelectorAll('[data-client-progress]').forEach((button) => button.classList.toggle('on',button.dataset.clientProgress === clientProgressSection)); const profile = activeClientProfile(); if (profile) renderClientProgress(profile); }
 function renderClientProgress(profile) {
-  const out = byId("clientProgressContent"); if (!out) return; const analysis = trainerAnalysisData(profile.name), scans = inBodyScansFor(profile.name), goal = bodyGoalFor(profile.name), entries = trainerEntriesFor(profile.name);
+  const out = byId("clientProgressContent"); if (!out) return; /* Body scans and body goals stay name-keyed: no writer stamps profileId on either,
+     so the Body sub-tab is unchanged by this and still merges same-named clients. */
+  const analysis = trainerAnalysisData(profile.name,profile), scans = inBodyScansFor(profile.name), goal = bodyGoalFor(profile.name), entries = trainerEntriesFor(profile.name,profile);
   if (clientProgressSection === 'overview') out.innerHTML = clientProgressReceiptsHtml(profile) + '<div class="simple-stat-grid" style="margin-top:14px"><div class="simple-stat"><b>' + escapeHtml(analysis.evidenceLevel) + '</b><span>Data confidence</span></div><div class="simple-stat"><b>' + (analysis.recentWorkouts.length ? analysis.completion + '%' : '—') + '</b><span>Workout completion</span></div><div class="simple-stat"><b>' + (analysis.averageTrend == null ? 'Baseline' : (analysis.averageTrend >= 0 ? '+' : '') + analysis.averageTrend.toFixed(1) + '%') + '</b><span>Comparable-lift trend</span></div><div class="simple-stat"><b>' + (analysis.readiness || '—') + '</b><span>Latest readiness</span></div></div><section class="client-card wide" style="margin-top:14px"><div class="client-section-label">What this is based on</div><h3>' + escapeHtml(analysis.evidenceDetail) + '</h3><p>Progress is shown only from completed workout reviews and comparable logged exercises—never as a percentile or unexplained composite score.</p></section><section class="client-card wide" style="margin-top:14px"><div class="client-section-label">What matters next</div><h3>From your coach</h3><p>' + escapeHtml(analysis.clientPriority || analysis.priority) + '</p></section>';
   else if (clientProgressSection === 'performance') out.innerHTML = '<section class="client-card wide"><div class="client-section-label">Performance</div><h3>Recent exercise progress</h3><div class="preview-list">' + (analysis.exercises.slice(0,10).map((item,index) => '<div class="preview-exercise"><i>' + (index + 1) + '</i><b>' + escapeHtml(item.label) + '</b><span>' + (item.trend == null ? 'Baseline' : (item.trend >= 0 ? '+' : '') + item.trend.toFixed(1) + '%') + '</span></div>').join('') || '<div class="empty-state-polished"><b>No performance trend yet</b><p>Repeat key exercises across workouts to build a useful comparison.</p></div>') + '</div></section>';
   else if (clientProgressSection === 'body') out.innerHTML = '<section class="client-card wide"><div class="client-section-label">Body</div><h3>' + (scans.length ? scans.length + ' body-composition scan' + (scans.length === 1 ? '' : 's') : 'No body data added') + '</h3><p>' + (scans.length ? 'Latest scan: ' + new Date(scans[0].date + 'T12:00:00').toLocaleDateString() + (scans[0].weight != null ? ' · ' + scans[0].weight + ' ' + scans[0].unit : '') + (scans[0].pbf != null ? ' · ' + scans[0].pbf + '% body fat' : '') : 'Body-composition tracking is optional and stays secondary to training quality and health.') + '</p></section>';
@@ -353,16 +443,6 @@ function renderClientCoach(profile) {
     + '<section class="client-card"><div class="client-section-label">Pain & limitations</div><h3>' + pain.length + ' report' + (pain.length === 1 ? '' : 's') + '</h3><p>Pain-related exercise changes notify the coach and stay attached to the workout.</p><div class="tool-actions"><button class="small-btn" data-wt="client-report-pain" onclick="openClientPainReport()">Report pain</button></div></section>'
     + '<section class="client-card"><div class="client-section-label">Appointments</div><h3>No appointment scheduled</h3><p>Upcoming coaching appointments will appear here when calendar syncing is connected.</p></section>'
     + '<section class="client-card"><div class="client-section-label">Resources</div><h3>Training guides</h3><p>Use the RPE/RIR guide and exercise instructions from More.</p><div class="tool-actions"><button class="small-btn" onclick="openClientTab(\'more\')">Open resources</button></div></section>' + (typeof clientCoachNotesHtml === 'function' ? clientCoachNotesHtml(profile) : '') + '</div>';
-}
-function openClientMoreSection(section) { openClientTab('more'); if (section) setTimeout(() => { const target = byId('client-more-' + section); if (target) target.scrollIntoView({behavior:'smooth',block:'start'}); },20); }
-function renderClientMoreLegacy(profile) {
-  const out = byId('clientMoreContent'), intakeStatus = intakeCompletion(profile), daily = clientDailyState(profile).value, completedHabits = [daily.movement,daily.hydration,daily.nutrition].filter(Boolean).length; if (!out) return; out.innerHTML = '<div class="client-grid"><section class="client-card wide" id="client-more-tools"><div class="client-section-label">Training tools</div><div class="client-grid" style="margin-top:10px"><div class="client-action-row"><span><b>Rest & interval timers</b><span>Fullscreen timers for sets and conditioning</span></span><button class="small-btn" onclick="openTools()">Open</button></div><div class="client-action-row"><span><b>Plate calculator</b><span>Load a barbell without mental math</span></span><button class="small-btn" onclick="openTools()">Open</button></div><div class="client-action-row"><span><b>1RM estimator</b><span>Estimate training percentages</span></span><button class="small-btn" onclick="openTools()">Open</button></div><div class="client-action-row"><span><b>RPE / RIR guide</b><span>Match effort to the prescription</span></span><button class="small-btn" onclick="openTools()">Open</button></div></div></section>'
-    + '<section class="client-card wide" id="client-more-habits"><div class="client-section-label">Today’s habits · ' + completedHabits + '/3</div>' + [["movement","Daily movement",daily.movement],["hydration","Hydration target",daily.hydration],["nutrition","Nutrition plan",daily.nutrition]].map((habit) => '<label class="client-action-row"><span><b>' + habit[1] + '</b><span>Tap when complete</span></span><input class="habit-check" type="checkbox" ' + (habit[2] ? 'checked' : '') + ' onchange="toggleClientHabit(\'' + habit[0] + '\',this.checked)"></label>').join('') + '</section>'
-    + '<section class="client-card"><div class="client-section-label">Exercise library</div><h3>' + LIBRARY.length + ' approved movements</h3><p>Exercise instructions and substitutions appear contextually during the workout.</p></section>'
-    + '<section class="client-card" id="client-more-nutrition"><div class="client-section-label">Nutrition</div><h3>' + (daily.nutrition ? 'Plan completed today' : 'Optional daily support') + '</h3><p>Keep targets simple and coach-defined. This is not a meal-prescription or medical nutrition tool.</p></section>'
-    + '<section class="client-card"><div class="client-section-label">Education</div><h3>Learn the plan</h3><p>RPE/RIR, exercise technique, recovery, and program-phase guides live here instead of on Home.</p></section>'
-    + '<section class="client-card wide"><div class="client-section-label">Coaching intake · ' + intakeStatus.percent + '%</div><div class="client-action-row"><span><b>' + (intakeStatus.programmingBlocked ? 'Safety review pending' : intakeStatus.status === 'trainer_review' ? 'Waiting for trainer review' : intakeStatus.status === 'complete' ? 'Onboarding complete' : 'Finish onboarding') + '</b><span>Identity, goals, schedule, equipment, health-readiness, recovery, coaching preferences, emergency contact, and consent stay together here.</span></span><button class="small-btn ' + (intakeStatus.status !== 'complete' ? 'primary' : '') + '" onclick="openClientOnboarding()">Open intake</button></div></section>'
-    + '<section class="client-card wide"><div class="client-section-label">Account & settings</div><div class="client-action-row"><span><b>' + escapeHtml(profile.name) + '</b><span>@' + escapeHtml(profileUsername(profile)) + ' · ' + EXP_LABEL(profile.experience) + '</span></span><button class="small-btn" onclick="clearActiveClient()">Use another profile</button></div><p style="margin-top:10px">Profile editing remains trainer-only. When the cloud status says “Saved across devices,” completed sets, messages, check-ins, intake updates, and program activity are synchronized to this account.</p></section></div>';
 }
 function clientSessionUsesLoadedBar(session) {
   return clientSessionExercises(session).some(({exercise}) => ["rack","platform","barbell"].includes(exercise.zone) || /barbell/i.test(exercise.name || ""));
@@ -690,9 +770,9 @@ function selectActiveUnit(index) {
   const data = activeAssignmentAndSession(), units = activeWorkoutUnits(data.session,activeWorkout.shortened), target = Number(index);
   if (!Number.isInteger(target) || target < 0 || target >= units.length) return;
   if (target > activeWorkout.unitIndex && !activeUnitIsDone(data.session,units[activeWorkout.unitIndex],activeWorkout.unitIndex)) { showToast("Log or skip the current work before moving ahead"); return; }
-  activeWorkout.unitIndex = target; activeWorkout.pairIndex = 0; saveActiveWorkoutState(); renderActiveWorkout();
+  stashActiveSetDraft(); activeWorkout.unitIndex = target; activeWorkout.pairIndex = 0; saveActiveWorkoutState(); renderActiveWorkout();
 }
-function setActiveSupersetMode(enabled) { activeWorkout.supersetMode[activeWorkout.unitIndex] = Boolean(enabled); activeWorkout.pairIndex = 0; saveActiveWorkoutState(); renderActiveWorkout(); showToast(enabled ? "Optional superset turned on" : "Using straight sets"); }
+function setActiveSupersetMode(enabled) { stashActiveSetDraft(); activeWorkout.supersetMode[activeWorkout.unitIndex] = Boolean(enabled); activeWorkout.pairIndex = 0; saveActiveWorkoutState(); renderActiveWorkout(); showToast(enabled ? "Optional superset turned on" : "Using straight sets"); }
 /* ---------- superset: both movements at once ---------- */
 // A superset is one round of A1 and A2, not two separate exercises to page between.
 // This builds the partner's logging row so both appear together, each with its own
@@ -713,7 +793,7 @@ function buildSupersetPartnerRow(data,unit,partner,roundNumber) {
   load.id = 'activeSetLoadB'; load.type = 'number'; load.step = '0.5'; load.inputMode = 'decimal';
   load.placeholder = recommendation && recommendation.load ? recommendation.load : 'Weight';
   const reps = document.createElement('input');
-  reps.id = 'activeSetRepsB'; reps.type = 'number'; reps.inputMode = 'numeric';
+  reps.id = 'activeSetRepsB'; reps.type = 'number'; reps.inputMode = 'numeric'; reps.dataset.draftKey = activeDraftKey(partner.name,nextUnset);
   reps.placeholder = cardioOnly ? 'Minutes' : plannedRepTarget(rx,partner) || 'Reps';
   const effort = effortSelect(partner.name + ' effort',(saved && saved.data && saved.data.rpe) || (activeSetDraft(partner.name,nextUnset) || {}).rpe);
   effort.id = 'activeSetEffortB'; effort.classList.add('active-effort');
@@ -870,7 +950,7 @@ function renderActiveWorkoutInner() {
   const pair = unit.type === 'superset' ? '<div class="active-superset-choice"><b>Superset available · A1 + A2</b><p>Optional. Turn it on to alternate the two movements before resting. Leave it off to finish straight sets of each movement.</p><div class="tool-actions"><button class="small-btn ' + (!supersetOn ? 'primary' : '') + '" onclick="setActiveSupersetMode(false)">Straight sets</button><button class="small-btn ' + (supersetOn ? 'primary' : '') + '" onclick="setActiveSupersetMode(true)">Use superset</button></div></div><div class="active-block-pair"><div class="client-section-label">' + (supersetOn ? 'Superset active · alternate A1 / A2' : 'Paired exercises · straight sets selected') + '</div>' + unit.items.map((item,index) => '<button class="active-pair-tab ' + (index === activeWorkout.pairIndex ? 'on' : '') + '" onclick="setActivePair(' + index + ')">A' + (index + 1) + ' · ' + escapeHtml(item.name) + '</button>').join('') + '</div>' : '';
   const calibrationDomains = Array.isArray(exercise.baselineDomains) ? exercise.baselineDomains : [], calibrationCapture = calibrationDomains.length ? '<div class="baseline-capture"><div class="baseline-capture-head"><b>Calibration anchor</b><span>' + escapeHtml(calibrationDomains.map((domain) => BASELINE_DOMAIN_LABELS[domain] || domain).join(' · ')) + '</span></div><p>' + escapeHtml(exercise.baselineProtocol || 'Use a comfortable, pain-free effort. This is not a max test.') + '</p><div class="baseline-capture-grid"><label>Confidence<select id="activeBaselineConfidence"><option value="1">1 · Not confident</option><option value="2">2 · Unsure</option><option value="3" selected>3 · Okay</option><option value="4">4 · Confident</option><option value="5">5 · Very confident</option></select></label><label>Pain response<select id="activeBaselinePain"><option value="" selected>Choose one</option><option value="0">Green · No pain</option><option value="1">Yellow · Mild awareness; movement normal</option><option value="2">Orange · Changed technique, range, or balance</option><option value="3">Red · Severe, sharp, or worsening</option></select></label></div></div>' : '';
   const load = document.createElement('input'); load.id = 'activeSetLoad'; load.type = 'number'; load.step = '0.5'; load.inputMode = 'decimal'; load.placeholder = recommendation && recommendation.load ? recommendation.load : 'Weight';
-  const reps = document.createElement('input'); reps.id = 'activeSetReps'; reps.type = 'number'; reps.inputMode = 'numeric'; reps.placeholder = cardioOnly ? 'Minutes' : plannedRepTarget(rx,exercise) || 'Reps';
+  const reps = document.createElement('input'); reps.id = 'activeSetReps'; reps.type = 'number'; reps.inputMode = 'numeric'; reps.placeholder = cardioOnly ? 'Minutes' : plannedRepTarget(rx,exercise) || 'Reps'; reps.dataset.draftKey = activeDraftKey(exercise.name,nextUnset);
   const effort = effortSelect(exercise.name + ' effort',(saved && saved.data && saved.data.rpe) || (activeSetDraft(exercise.name,nextUnset) || {}).rpe); effort.id = 'activeSetEffort'; effort.classList.add('active-effort');
   const draft = activeSetDraft(exercise.name,nextUnset);
   if (saved && saved.data) { if (saved.data.load != null) load.value = saved.data.load; if (saved.data.reps != null) reps.value = saved.data.reps; }
@@ -882,7 +962,9 @@ function renderActiveWorkoutInner() {
   const readinessToday = data.session.readinessToday, activeGoal = goalContractFor(data.profile);
   const readinessBanner = readinessToday ? '<section class="active-readiness-banner"><div class="active-readiness-score">' + escapeHtml(readinessToday.score) + '</div><div class="active-readiness-copy"><b>' + escapeHtml(readinessToday.title || 'Today’s readiness adjustment') + '</b><p>' + escapeHtml((readinessToday.changes || []).join(' · ') || 'The assigned workout is being used as written.') + '</p><small>Today only · the coach-approved program is unchanged</small></div><span>Pre-workout check</span></section>' : '';
   const goalReminder = activeGoal.deeperReason ? '<section class="active-goal-reminder"><span>Why you came today</span><p>' + escapeHtml(activeGoal.deeperReason) + '</p></section>' : '';
-  const calibrationBanner = data.session.calibration ? '<section class="baseline-session-banner"><div><b>' + (data.session.calibration.supportSession ? 'First-week foundation workout' : 'Useful workout + embedded calibration') + '</b><p>' + (data.session.calibration.supportSession ? 'No extra testing is required today. Practice the plan at conservative effort and report anything that changes comfort or technique.' : 'Only the clearly marked anchors collect starting evidence. Train normally, avoid max effort, and report any pain that changes the movement.') + '</p></div><span>' + (data.session.calibration.supportSession ? 'Day ' + data.session.calibration.weeklySession + ' of ' + data.session.calibration.weeklySessions : 'Evidence session ' + data.session.calibration.sessionNumber + ' of ' + data.session.calibration.totalSessions) + '</span></section>' : '';
+  // auto-attached calibration carries no counts; no span rather than "undefined of undefined"
+  const calibrationCount = (label,value,total) => Number.isFinite(value) && Number.isFinite(total) ? '<span>' + label + ' ' + value + ' of ' + total + '</span>' : '';
+  const calibrationBanner = data.session.calibration ? '<section class="baseline-session-banner"><div><b>' + (data.session.calibration.supportSession ? 'First-week foundation workout' : 'Useful workout + embedded calibration') + '</b><p>' + (data.session.calibration.supportSession ? 'No extra testing is required today. Practice the plan at conservative effort and report anything that changes comfort or technique.' : 'Only the clearly marked anchors collect starting evidence. Train normally, avoid max effort, and report any pain that changes the movement.') + '</p></div>' + (data.session.calibration.supportSession ? calibrationCount('Day',data.session.calibration.weeklySession,data.session.calibration.weeklySessions) : calibrationCount('Evidence session',data.session.calibration.sessionNumber,data.session.calibration.totalSessions)) + '</section>' : '';
   out.innerHTML = calibrationBanner + goalReminder + readinessBanner + '<div class="active-workout-shell">' + activeQueueHtml(units,data.session) + '<div class="active-current-stage"><div class="active-current-stage-label"><b>Current exercise</b><span>' + escapeHtml(unit.block.title) + ' · ' + (activeWorkout.unitIndex + 1) + ' of ' + units.length + '</span></div>' + card + '</div></div><div class="active-rest-dock"><div><span>Rest timer · ' + escapeHtml(rx.rest || 'as needed') + '</span><b id="activeRestDisplay">' + formatClock(restTimer.remaining) + '</b></div><div class="tool-actions"><button class="small-btn" id="activeRestToggle" onclick="toggleRestTimer()">' + (restTimer.running ? 'Pause' : 'Start') + '</button><button class="small-btn" onclick="resetRestTimer()">Reset</button></div></div>';
   bindActiveSetButtons();
   // In superset mode both movements are logged together, so the partner's row sits
@@ -929,6 +1011,7 @@ function renderActiveWorkoutInner() {
   saveActiveWorkoutState();
 }
 function setActivePair(index) { stashActiveSetDraft(); activeWorkout.pairIndex = Number(index) || 0; saveActiveWorkoutState(); renderActiveWorkout(); }
+function activeDraftKey(exerciseName,setNumber) { return exerciseName + "::" + setNumber; }
 function stashActiveSetDraft() {
   const data = activeAssignmentAndSession(); if (!data || !data.session) return;
   const units = activeWorkoutUnits(data.session,activeWorkout.shortened), unit = units[activeWorkout.unitIndex];
@@ -936,6 +1019,11 @@ function stashActiveSetDraft() {
   const exercise = unit.items[activeWorkout.pairIndex]; if (!exercise) return;
   const load = byId("activeSetLoad"), reps = byId("activeSetReps"), effort = byId("activeSetEffort");
   const setNumber = nextActiveSetNumber(data.session,activeWorkout.unitIndex,exercise,unit.block);
+  /* saveActiveSet advances the indices BEFORE re-rendering, so these inputs can still hold the
+     previous exercise's numbers while the indices point at the next one. Drafts are keyed by
+     name, so stashing them wrote one exercise's reps onto another. The render tags the input
+     with what it belongs to; a mismatch means the DOM is stale, so there is nothing to save. */
+  if (!reps || reps.dataset.draftKey !== activeDraftKey(exercise.name,setNumber)) return;
   const stash = (name,number,l,r,e) => {
     const draft = { load:l ? l.value : "", reps:r ? r.value : "", rpe:e ? e.value : "" };
     if (!draft.load && !draft.reps && !draft.rpe) return;
@@ -998,7 +1086,7 @@ function addActiveWorkingSet() { const data = activeAssignmentAndSession(), unit
 function addActiveWarmupSet() { const data = activeAssignmentAndSession(), unit = activeWorkoutUnits(data.session,activeWorkout.shortened)[activeWorkout.unitIndex], exercise = unit.items[activeWorkout.pairIndex]; activeWorkout.warmups[exercise.name] = Number(activeWorkout.warmups[exercise.name] || 0) + 1; addProgressEntry({type:'warmup_set',client:data.profile.name,profileId:data.profile.id,sessionId:data.session.sessionId,label:exercise.name,value:'Warm-up set added',data:{warmup:true}}); saveActiveWorkoutState(); showToast('Warm-up set added before the working sets'); }
 function replaceActiveExercise() { const data = activeAssignmentAndSession(), unit = activeWorkoutUnits(data.session,activeWorkout.shortened)[activeWorkout.unitIndex], exercise = unit.items[activeWorkout.pairIndex], ei = unit.block.items.findIndex((item) => item.name === exercise.name); openExerciseSwap(data.session,unit.block,ei,exercise); }
 async function recordActiveNote() { const data = activeAssignmentAndSession(), unit = activeWorkoutUnits(data.session,activeWorkout.shortened)[activeWorkout.unitIndex], exercise = unit.items[activeWorkout.pairIndex], note = await askForText('Add a short note for this exercise',"",{ multiline:true }); if (!note) return; addProgressEntry({type:'note',client:data.profile.name,profileId:data.profile.id,sessionId:data.session.sessionId,label:exercise.name,value:'Workout note',note}); showToast('Exercise note saved'); }
-function moveActiveUnit(direction) { const data = activeAssignmentAndSession(), units = activeWorkoutUnits(data.session,activeWorkout.shortened), current = units[activeWorkout.unitIndex]; if (direction > 0 && !activeUnitIsDone(data.session,current,activeWorkout.unitIndex)) { showToast('Log or skip the current sets before continuing'); return; } if (direction > 0 && activeWorkout.unitIndex >= units.length - 1) { finishActiveWorkout(); return; } activeWorkout.unitIndex = Math.max(0,Math.min(units.length - 1,activeWorkout.unitIndex + direction)); activeWorkout.pairIndex = 0; saveActiveWorkoutState(); renderActiveWorkout(); }
+function moveActiveUnit(direction) { const data = activeAssignmentAndSession(), units = activeWorkoutUnits(data.session,activeWorkout.shortened), current = units[activeWorkout.unitIndex]; if (direction > 0 && !activeUnitIsDone(data.session,current,activeWorkout.unitIndex)) { showToast('Log or skip the current sets before continuing'); return; } if (direction > 0 && activeWorkout.unitIndex >= units.length - 1) { finishActiveWorkout(); return; } stashActiveSetDraft(); activeWorkout.unitIndex = Math.max(0,Math.min(units.length - 1,activeWorkout.unitIndex + direction)); activeWorkout.pairIndex = 0; saveActiveWorkoutState(); renderActiveWorkout(); }
 function leaveActiveWorkout() { saveActiveWorkoutState(); openClientTab('program'); showToast('Workout progress preserved'); }
 /* Either of them may end the workout. Stamped before the review opens so the other device
    learns who did on its next pull, rather than sitting on a session that is already over.
@@ -1089,7 +1177,16 @@ function syncToolsRoleCopy() {
   byId("toolsTitle").textContent = client ? "Workout Tools" : "Trainer Tools";
   byId("toolsCopy").textContent = client ? "Use the timers, plate math, warm-up sets, and effort guide during your workout." : "Fast floor-side math, warm-up planning, and fullscreen timers for coaching sessions.";
 }
-function openTools() { syncToolsRoleCopy(); show("tools"); calculateOneRm(); calculatePlates(); buildWarmupRamp(); }
+/* Two client callers already passed 'rpe' / 'plate' to a function that declared nothing, so
+   "Open guide" landed at the top of the trainer Tools view on a pre-filled 1RM. */
+const TOOLS_SECTIONS = { rpe:"toolsRpeGuide", plate:"toolsPlateMath" };
+function openTools(section) {
+  syncToolsRoleCopy(); show("tools"); calculateOneRm(); calculatePlates(); buildWarmupRamp();
+  const target = TOOLS_SECTIONS[String(section || "")];
+  if (!target) return;
+  const node = byId(target);
+  if (node && node.scrollIntoView) requestAnimationFrame(() => node.scrollIntoView({ block:"start" }));
+}
 function openPrograms(preserveTemplate) {
   if (!trainerIsUnlocked()) { requestTrainerAccess("programs"); return; }
   // Templates were a tab in a second workspace; they are programs, so they live here.
@@ -1538,7 +1635,7 @@ function openExerciseEditor(id) {
   fillSelectOptions(byId('exerciseBankAvoid'),COMMON_LIMITATIONS.map((key) => [key,INJURY_LABELS[key]]),item && item.avoid || []);
   fillSelectOptions(byId('exerciseBankDemands'),MOVEMENT_DEMAND_KEYS.map((key) => [key,MOVEMENT_DEMAND_LABELS[key]]),item && inferExerciseDemands(item) || []);
   fillSelectOptions(byId('exerciseBankCardio'),[['','Not a cardio machine'],...Object.keys(CARDIO_MODALITIES).filter((key) => key !== 'any').map((key) => [key,CARDIO_MODALITIES[key].label])],item && item.cardioMode || '');
-  byId('exerciseBankRole').value = exerciseRoleFor(item); byId('exerciseBankExperience').value = String(item && item.exp || 1); byId('exerciseBankImpact').value = String(item && item.impact || 0); byId('exerciseBankFinisherType').value = item && item.ftype || 'pump'; byId('exerciseBankCue').value = item && item.cue || ''; byId('exerciseBankInstructions').value = item && item.instructions || ''; byId('exerciseBankVideo').value = item && item.video || ''; byId('exerciseBankRegression').value = item && item.regression || ''; byId('exerciseBankProgression').value = item && item.progression || ''; byId('exerciseBankUnilateral').checked = Boolean(item && item.unilateral); byId('exerciseBankSafetyReviewed').checked = Boolean(item);
+  byId('exerciseBankRole').value = exerciseRoleFor(item); byId('exerciseBankExperience').value = String(item && item.exp || 1); byId('exerciseBankImpact').value = String(item && item.impact || 0); byId('exerciseBankFinisherType').value = item && item.ftype || 'pump'; byId('exerciseBankCue').value = item && item.cue || ''; byId('exerciseBankInstructions').value = item && item.instructions || ''; byId('exerciseBankVideo').value = item && item.video || ''; byId('exerciseBankRegression').value = item && item.regression || ''; byId('exerciseBankProgression').value = item && item.progression || ''; byId('exerciseBankUnilateral').checked = Boolean(item && item.unilateral); byId('exerciseBankSafetyReviewed').checked = false;
   Array.from(byId('exerciseBankPreps').options).forEach((option) => { option.selected = Boolean(item && item.preps && item.preps.includes(option.value)); });
   byId('exerciseBankDeleteBtn').style.display = item ? 'inline-flex' : 'none'; byId('exerciseEditorModal').classList.add('open'); return true;
 }

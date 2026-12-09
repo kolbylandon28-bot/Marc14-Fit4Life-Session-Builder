@@ -5,7 +5,8 @@ let currentView = "home";
 // distinguishes "filling in for a client" from "wandered into the client app".
 let trainerLiveWorkoutProfileId = "";
 const CLIENT_APP_VIEWS = ["client-home","client-program","client-progress","client-coach","client-more"];
-const COACH_SHELL_VIEWS = ["trainer-menu","trainer","builder","programs","tools","readiness","advanced","coach-module"];
+// "area" belongs here: work-areas.js injects the Area home button into the rail this hid.
+const COACH_SHELL_VIEWS = ["trainer-menu","trainer","builder","programs","tools","readiness","advanced","coach-module","area"];
 const ACTIVE_CLIENT_KEY = "fit4life_active_client_v1";
 function signedInTrainerCanPreview() { return (window.fit4lifeCloudRole || "") === "owner"; }
 function trainerClientPreviewActive() { return signedInTrainerCanPreview() && portalRole === "client"; }
@@ -53,14 +54,15 @@ function show(view) {
   if (railHelp) railHelp.hidden = running;
   const topHelp = document.getElementById("topbarHelpBtn");
   if (topHelp) topHelp.classList.toggle("show", helpOk);
-  const clientNav = document.getElementById("clientBottomNav"), showClientNav = portalRole === "client" && CLIENT_APP_VIEWS.includes(view);
-  if (clientNav) { clientNav.classList.toggle("show",showClientNav); clientNav.querySelectorAll("button").forEach((button) => button.classList.toggle("on",view === "client-" + button.dataset.clientTab)); }
+  // check-in keeps the bar for a thumb exit; not a tab, so no highlight
+  const clientNav = document.getElementById("clientBottomNav"), inClientTab = portalRole === "client" && CLIENT_APP_VIEWS.includes(view), showClientNav = inClientTab || (portalRole === "client" && view === "checkin");
+  if (clientNav) { clientNav.classList.toggle("show",showClientNav); clientNav.querySelectorAll("button").forEach((button) => { const on = view === "client-" + button.dataset.clientTab; button.classList.toggle("on",on); button.setAttribute("aria-current", on ? "page" : "false"); }); }
   const coachNav = document.getElementById("coachSidebar"), showCoachNav = portalRole === "trainer" && COACH_SHELL_VIEWS.includes(view) && trainerIsUnlocked();
-  if (coachNav) { coachNav.classList.toggle("show",showCoachNav); const key = openCoachDestination.current || ({"trainer-menu":"dashboard",trainer:"clients",builder:"builder",programs:"programming",tools:"tools",readiness:"assessments",advanced:"business"}[view] || ""); coachNav.querySelectorAll("[data-coach-nav]").forEach((button) => button.classList.toggle("on",button.dataset.coachNav === key)); }
+  if (coachNav) { coachNav.classList.toggle("show",showCoachNav); const key = openCoachDestination.current || ({"trainer-menu":"dashboard",trainer:"clients",builder:"builder",programs:"programming",tools:"tools",readiness:"assessments",advanced:"business"}[view] || ""); coachNav.querySelectorAll("[data-coach-nav]").forEach((button) => { const on = button.dataset.coachNav === key; button.classList.toggle("on",on); button.setAttribute("aria-current", on ? "page" : "false"); }); }
   if (document.body && document.body.classList) document.body.classList.toggle("coach-shell-on",showCoachNav);
   if (typeof closeCoachMoreSheet === "function") closeCoachMoreSheet();
   if (typeof syncCoachMoreBadge === "function") syncCoachMoreBadge();
-  if (showClientNav) renderClientAppView(view);
+  if (inClientTab) renderClientAppView(view);
   syncTrainerClientPreviewBar();
   if (portalRole === "trainer" && trainerIsUnlocked()) renderTrainerAttention();
   if (typeof syncRoleGovernanceControls === "function") syncRoleGovernanceControls();
@@ -402,7 +404,7 @@ function receiptLines(value,limit) {
   return String(value || "").split(/\n+/).map((line) => line.replace(/^[\s•*-]+/,"").trim()).filter(Boolean).slice(0,limit || 3);
 }
 function receiptEvidenceFor(profile,type,periodStart,seed) {
-  const analysis = trainerAnalysisData(profile.name), goal = goalContractProgress(profile), assignments = reviewedAssignmentsSince(profile,periodStart), reviews = assignments.map((item) => item.clientReview).filter(Boolean);
+  const analysis = trainerAnalysisData(profile.name,profile), goal = goalContractProgress(profile), assignments = reviewedAssignmentsSince(profile,periodStart), reviews = assignments.map((item) => item.clientReview).filter(Boolean);
   const completionMap = {all:100,most:80,some:50,stopped:20}, averageCompletion = reviews.length ? Math.round(reviews.reduce((sum,item) => sum + (completionMap[item.completion] || 0),0) / reviews.length) : null;
   const improved = [], needsWork = [], nextChanges = [];
   if (assignments.length) improved.push("Completed " + assignments.length + " reviewed workout" + (assignments.length === 1 ? "" : "s") + (averageCompletion == null ? "." : " with " + averageCompletion + "% average planned completion."));
@@ -702,7 +704,7 @@ const ATTENTION_PANEL_FOR_KIND = {
   workout:"client-recent-activity", workout_request:"client-recent-activity",
   program:"client-assigned-program", baseline:"client-assigned-program",
   checkin:"client-checkins", recovery:"client-checkins",
-  message:"client-messages", follow_up:"client-messages"
+  message:"client-messages", follow_up:"client-messages", recognition:"client-messages"
 };
 function attentionPanelForKind(kind) {
   return Object.prototype.hasOwnProperty.call(ATTENTION_PANEL_FOR_KIND,String(kind))

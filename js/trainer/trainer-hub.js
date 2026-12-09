@@ -116,7 +116,11 @@ function trainerClientNames() {
     .sort((a, b) => a.localeCompare(b));
 }
 function trainerProfileFor(client) { return loadProfiles().find((profile) => clientMatches(profile.name, client)) || null; }
-function trainerEntriesFor(client) { return loadProgress().filter((entry) => clientMatches(entry.client, client)); }
+/* Name equality merges two same-named students on a university roster and loses a renamed
+   client entirely. A caller holding the actual profile passes it and gets id matching.
+   The name path is unchanged on purpose: trainerClientNames() yields history-only
+   clients who have no profile to match against. */
+function trainerEntriesFor(client,profile) { return loadProgress().filter((entry) => profile ? progressEntryBelongsToClient(entry,profile) : clientMatches(entry.client, client)); }
 function renderProfileRequests() {
   const container = byId("profileRequestQueue"); if (!container) return;
   const requests = loadProfileRequests(), accountRequests = Array.isArray(window.fit4lifeCloudRegistrationRequests) ? window.fit4lifeCloudRegistrationRequests.filter((request) => request.requested_role !== "trainer") : [];
@@ -180,11 +184,27 @@ function renderTrainerKpis() {
     [trainerClientNames().length, "clients in directory"], [assignments.filter((item) => ["assigned","in_progress"].includes(assignmentStatus(item))).length, "active assignments"], [assignments.filter((item) => assignmentStatus(item) === "completed").length, "awaiting coach review"], [flagged.size, "clients with safety flags"],
   ].map(([value, label]) => '<div class="trainer-kpi"><b>' + value + '</b><span>' + label + '</span></div>').join("");
 }
+/* The roster had the weakest search in the app: a bare substring on the displayed name,
+   on a row that prints the username right beside it. So typing a username, or misspelling
+   a surname, returned "No matching clients" for a client who exists.
+   Scored like the four other lookups but kept name-keyed, not swapped for
+   findProfilesByLookup: that returns profiles and ends in .slice(0,6), which would cap a
+   40-client roster at six rows and drop history-only clients who have no saved profile. */
+function directoryMatches(name,query) {
+  if (!query) return true;
+  const lowered = String(name || "").toLowerCase();
+  if (lowered.includes(query)) return true;
+  const profile = trainerProfileFor(name), username = profile ? String(profileUsername(profile) || "").toLowerCase() : "";
+  if (username && username.includes(query)) return true;
+  const compactQuery = query.replace(/\s/g,"");
+  return compactQuery.length >= 5 && editDistance(compactQuery,lowered.replace(/\s/g,"")) <= 2;
+}
+
 function renderTrainerDirectory() {
   const container = byId("trainerClientList"); if (!container) return;
   const query = (byId("trainerClientSearch").value || "").trim().toLowerCase();
   const scope = byId("trainerClientScope") && byId("trainerClientScope").value || "all", identity = currentAccountIdentity();
-  const names = trainerClientNames().filter((name) => { const profile = trainerProfileFor(name), matchesScope = scope === "mine" ? Boolean(profile && profile.assignedTrainerId && profile.assignedTrainerId === identity.id) : scope === "shared" ? Boolean(!profile || !profile.assignedTrainerId) : true; return name.toLowerCase().includes(query) && matchesScope; }); container.innerHTML = "";
+  const names = trainerClientNames().filter((name) => { const profile = trainerProfileFor(name), matchesScope = scope === "mine" ? Boolean(profile && profile.assignedTrainerId && profile.assignedTrainerId === identity.id) : scope === "shared" ? Boolean(!profile || !profile.assignedTrainerId) : true; return directoryMatches(name,query) && matchesScope; }); container.innerHTML = "";
   if (!names.length) { container.appendChild(el("div", "empty-state", query ? "No matching clients." : "No clients yet.")); return; }
   names.forEach((name) => {
     const profile = trainerProfileFor(name), entries = trainerEntriesFor(name), last = entries[0], lastReview = entries.find((entry) => entry.type === "workout" && entry.data);
@@ -221,8 +241,8 @@ function estimatedOneRm(data) {
   if (repsToFailure > 10) return null;
   return load * (1 + repsToFailure / 30);
 }
-function trainerAnalysisData(client) {
-  const profile = trainerProfileFor(client), entries = trainerEntriesFor(client);
+function trainerAnalysisData(client,ownerProfile) {
+  const profile = ownerProfile || trainerProfileFor(client), entries = trainerEntriesFor(client,ownerProfile);
   const workouts = entries.filter((entry) => entry.type === "workout" && entry.data), sets = entries.filter((entry) => entry.type === "set"), strengthSets = sets.filter((entry) => !summaryMetaFor(entry).excluded), readinessEntry = entries.find((entry) => entry.type === "readiness");
   const latestReview = workouts[0] ? workouts[0].data : null;
   const goals = profile && profile.goals && profile.goals.length ? profile.goals : latestReview && latestReview.goals && latestReview.goals.length ? latestReview.goals : ["general"];
@@ -437,7 +457,7 @@ function clientPastWorkoutsHtml(profile) {
   const done = assignmentsForClient(profile.id)
     .filter((item) => ["completed","reviewed"].includes(assignmentStatus(item)))
     .sort((a,b) => String(b.completedAt || b.assignedAt).localeCompare(String(a.completedAt || a.assignedAt)));
-  if (!done.length) return '<section class="analysis-panel"><h4 class="analysis-section-title">Past workouts</h4><div class="empty-state">No completed workouts yet.</div></section>';
+  if (!done.length) return '<section class="analysis-panel" id="client-recent-activity"><h4 class="analysis-section-title">Past workouts</h4><div class="empty-state">No completed workouts yet.</div></section>';
   const rows = done.slice(0,15).map((assignment) => {
     const data = assignment.session && assignment.session.data;
     const title = (data && data.goalLabel) || assignment.programDayName || "Workout";
@@ -452,7 +472,7 @@ function clientPastWorkoutsHtml(profile) {
       + '<button class="tiny-btn" onclick="reuseWorkoutFromHistory(' + JSON.stringify(assignment.id) + ')">Use again</button>'
       + '</div></article>';
   }).join("");
-  return '<section class="analysis-panel"><h4 class="analysis-section-title">Past workouts</h4>'
+  return '<section class="analysis-panel" id="client-recent-activity"><h4 class="analysis-section-title">Past workouts</h4>'
     + '<p class="storage-note" style="margin-bottom:10px">Save one to your library or suggest it back to this client. Use again loads it into the builder as a fresh draft.</p>'
     + '<div class="past-workout-list">' + rows + '</div>'
     + (done.length > 15 ? '<p class="storage-note">Showing the 15 most recent of ' + done.length + '.</p>' : '') + '</section>';
@@ -525,7 +545,7 @@ function trainerProgramTab(profile) {
     }).join("");
     return '<details class="trainer-program-week" ' + (Number(week.number) === 1 ? 'open' : '') + '><summary>Week ' + week.number + ' · ' + escapeHtml(week.phase && week.phase.name || 'Training') + '</summary><div class="trainer-program-days">' + days + '</div></details>';
   }).join("");
-  const recentSets = trainerEntriesFor(profile.name).filter((entry) => entry.type === "set").slice(0,12), loads = recentSets.map((entry) => '<div class="analysis-history-item"><b>' + escapeHtml(entry.label) + '</b><span>' + new Date(entry.date).toLocaleDateString() + ' · ' + escapeHtml(entry.value || 'Completed') + (entry.data && entry.data.rpe != null ? ' · RPE ' + escapeHtml(entry.data.rpe) : '') + '</span></div>').join("");
+  const recentSets = trainerEntriesFor(profile.name,profile).filter((entry) => entry.type === "set").slice(0,12), loads = recentSets.map((entry) => '<div class="analysis-history-item"><b>' + escapeHtml(entry.label) + '</b><span>' + new Date(entry.date).toLocaleDateString() + ' · ' + escapeHtml(entry.value || 'Completed') + (entry.data && entry.data.rpe != null ? ' · RPE ' + escapeHtml(entry.data.rpe) : '') + '</span></div>').join("");
   const versions = (program.versions || []).slice(0,20), versionRows = versions.map((revision) => '<div class="analysis-history-item"><div><b>Version ' + Number(revision.version || 1) + ' · ' + escapeHtml(revision.reason || 'Previous program') + '</b><span>' + new Date(revision.savedAt).toLocaleString() + ' · ' + escapeHtml(revision.savedBy || 'Trainer') + '</span></div><button class="small-btn" onclick="restoreProgramVersion(\'' + escapeHtml(program.id) + '\',\'' + escapeHtml(revision.id) + '\')">Restore as draft</button></div>').join("");
   const versionHistory = '<details class="formal-review-box" style="margin-top:14px"><summary>Program version history · current version ' + Number(program.versionNumber || 1) + '</summary><p>Restoring never changes a client’s live assignment immediately. It opens the older plan as a new draft that must pass review, approval, and publishing again.</p><div class="analysis-history">' + (versionRows || '<div class="empty-state">No earlier versions yet. The first prior version appears after a coach saves a real program change.</div>') + '</div></details>';
   return '<section class="analysis-panel"><h4 class="analysis-section-title">Current assigned program</h4><div class="analysis-history-item"><b>' + escapeHtml((program.setup.goals || []).map((goal) => GOALS[goal] ? GOALS[goal].label : goal).join(' + ')) + '</b><span>' + program.weeks.length + ' weeks · ' + program.setup.days + ' days/week · version ' + Number(program.versionNumber || 1) + ' · ' + escapeHtml(program.lifecycle || 'approved') + ' · saved ' + new Date(program.savedAt || program.createdAt).toLocaleDateString() + '</span></div><div class="analysis-history-item"><b>Next executable workout</b><span>' + escapeHtml(assignment ? assignmentStatusLabel(assignment) + (assignment.scheduledDate ? ' · ' + new Date(assignment.scheduledDate + 'T12:00:00').toLocaleDateString() : '') : 'No workout assigned') + '</span></div><div class="trainer-program-schedule">' + schedule + '</div><div class="tool-actions"><button class="small-btn primary" onclick="openSelectedClientProgram()">Edit current program</button><button class="small-btn" onclick="setTrainerSummaryTab(\'workouts\')">Open full workout history</button><button class="small-btn" onclick="openAdvancedForClient(\'' + escapeHtml(profile.id) + '\',\'templates\')">Open template library</button></div>' + versionHistory + '</section><section class="analysis-panel" style="margin-top:14px"><h4 class="analysis-section-title">Recent weights & reps</h4><p style="font-size:9px;color:var(--text-faint);margin:4px 0 10px">Latest logged working sets are visible here; open Workouts for every set grouped by day.</p><div class="analysis-history">' + (loads || '<div class="empty-state">No weights or reps logged yet.</div>') + '</div></section>';
@@ -566,9 +586,9 @@ function replyToClientCheckIn(checkInId) {
 }
 function trainerCheckInsTab(profile) {
   const items = profile ? checkInsForProfile(profile.id) : [];
-  return '<section class="analysis-panel"><h4 class="analysis-section-title">Check-ins &amp; recovery</h4><p class="support-copy">Recovery pulses are short post-workout signals. Weekly check-ins remain the broader coaching review.</p><div class="analysis-history">' + (items.map((item) => '<div class="analysis-history-item checkin-review-item"><div><b>' + new Date(item.createdAt || item.date).toLocaleDateString() + ' · ' + escapeHtml(clientCheckInTypeLabel(item)) + (item.reviewedAt ? ' · reviewed' : ' · needs review') + '</b><span>' + escapeHtml(clientCheckInSummary(item)) + '</span>' + (item.reviewedAt ? '<span>Reviewed by ' + escapeHtml(item.reviewedBy || "trainer") + (item.trainerReply ? ' · reply sent' : '') + '</span>' : '') + '</div>' + (!item.reviewedAt ? trainerMessageComposerHtml(profile,item.id,suggestedClientCheckInReply(item)) + '<div class="tool-actions"><button class="small-btn" onclick="markClientCheckInReviewed(\'' + escapeHtml(item.id) + '\');showToast(\'Check-in marked reviewed\')">Mark reviewed without reply</button></div>' : '') + '</div>').join('') || '<div class="empty-state">No check-ins or recovery pulses submitted.</div>') + '</div></section>';
+  return '<section class="analysis-panel" id="client-checkins"><h4 class="analysis-section-title">Check-ins &amp; recovery</h4><p class="support-copy">Recovery pulses are short post-workout signals. Weekly check-ins remain the broader coaching review.</p><div class="analysis-history">' + (items.map((item) => '<div class="analysis-history-item checkin-review-item"><div><b>' + new Date(item.createdAt || item.date).toLocaleDateString() + ' · ' + escapeHtml(clientCheckInTypeLabel(item)) + (item.reviewedAt ? ' · reviewed' : ' · needs review') + '</b><span>' + escapeHtml(clientCheckInSummary(item)) + '</span>' + (item.reviewedAt ? '<span>Reviewed by ' + escapeHtml(item.reviewedBy || "trainer") + (item.trainerReply ? ' · reply sent' : '') + '</span>' : '') + '</div>' + (!item.reviewedAt ? trainerMessageComposerHtml(profile,item.id,suggestedClientCheckInReply(item)) + '<div class="tool-actions"><button class="small-btn" onclick="markClientCheckInReviewed(\'' + escapeHtml(item.id) + '\');showToast(\'Check-in marked reviewed\')">Mark reviewed without reply</button></div>' : '') + '</div>').join('') || '<div class="empty-state">No check-ins or recovery pulses submitted.</div>') + '</div></section>';
 }
-function trainerMessagesTab(profile) { const items = profile ? loadClientMessages(profile.id) : []; return '<section class="analysis-panel"><h4 class="analysis-section-title">Direct messages · ' + escapeHtml(profile && profile.assignedTrainerName || 'Coaching team') + '</h4>' + (profile ? messageThreadHtml(items,profile,'trainer') + trainerMessageComposerHtml(profile) : '<div class="empty-state">Choose a client.</div>') + '</section>'; }
+function trainerMessagesTab(profile) { const items = profile ? loadClientMessages(profile.id) : []; return '<section class="analysis-panel" id="client-messages"><h4 class="analysis-section-title">Direct messages · ' + escapeHtml(profile && profile.assignedTrainerName || 'Coaching team') + '</h4>' + (profile ? messageThreadHtml(items,profile,'trainer') + trainerMessageComposerHtml(profile) : '<div class="empty-state">Choose a client.</div>') + '</section>'; }
 function trainerNutritionTab(profile) { return '<section class="analysis-panel"><h4 class="analysis-section-title">Nutrition</h4><div class="empty-state">No nutrition target has been assigned. Keep this optional and use qualified nutrition or medical support when the client’s needs exceed general coaching scope.</div></section>'; }
 function trainerNotesTab(analysis) { const notes = analysis.entries.filter((entry) => entry.type === 'note' || summaryMetaFor(entry).note); return '<section class="analysis-panel"><h4 class="analysis-section-title">Workout record notes</h4><div class="analysis-history">' + (notes.map((entry) => '<div class="analysis-history-item"><b>' + escapeHtml(entry.label || 'Note') + ' · ' + new Date(entry.date).toLocaleDateString() + '</b><span>' + escapeHtml(entry.note || summaryMetaFor(entry).note || entry.value || '') + '</span></div>').join('') || '<div class="empty-state">No workout record notes.</div>') + '</div></section>' + (typeof coachNotesPanelHtml === 'function' ? coachNotesPanelHtml(analysis.profile) : ''); }
 function trainerDocumentsTab(analysis) { const scans = inBodyScansFor(analysis.client); return '<section class="analysis-panel"><h4 class="analysis-section-title">Documents</h4><div class="analysis-history">' + (scans.map((scan) => '<div class="analysis-history-item"><b>InBody scan · ' + new Date(scan.date + 'T12:00:00').toLocaleDateString() + '</b><span>' + escapeHtml(scan.fileName || 'Values entered manually') + '</span></div>').join('') || '<div class="empty-state">No client documents saved.</div>') + '</div><div class="tool-actions"><button class="small-btn primary" onclick="openInBodyModal()">Add InBody scan</button></div></section>'; }

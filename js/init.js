@@ -40,13 +40,33 @@ const SECONDARY_MENU_CLOSERS = {
 function prepareSecondaryMenu(modal) {
   if (!modal || !modal.classList || !modal.classList.contains("modal-backdrop")) return;
   modal.querySelectorAll("button:not([type])").forEach((button) => button.setAttribute("type","button"));
-  modal.setAttribute("aria-hidden",modal.classList.contains("open") ? "false" : "true");
+  /* One dialog ships the hidden attribute, and styles.css [hidden]{display:none!important}
+     beats .modal-backdrop.open{display:flex} - author origin, !important - so adding .open
+     left it invisible on three of its four entry points. Cleared here for all 24 dialogs,
+     on the class change the observer already watches, so no call site can get it wrong. */
+  const open = modal.classList.contains("open");
+  if (open && modal.hidden) modal.hidden = false;
+  modal.setAttribute("aria-hidden",open ? "false" : "true");
+  syncShellInert();
+}
+
+/* aria-hidden told a screen reader to skip the shell; it did not stop a pointer or Tab
+   reaching it. inert does both, and is recomputed from whether ANY dialog is open. */
+function syncShellInert() {
+  if (!document.querySelector) return;
+  const anyOpen = Boolean(document.querySelector(".modal-backdrop.open:not([hidden])"));
+  ["main",".topbar","#clientBottomNav","#coachSidebar"].forEach((selector) => {
+    const node = document.querySelector(selector);
+    if (!node) return;
+    if (anyOpen) node.setAttribute("inert",""); else node.removeAttribute("inert");
+  });
 }
 function closeSecondaryMenu(modal) {
   if (!modal) return false;
   const closer = window[SECONDARY_MENU_CLOSERS[modal.id]];
   if (typeof closer === "function") closer(); else modal.classList.remove("open");
   modal.setAttribute("aria-hidden","true");
+  syncShellInert();
   return true;
 }
 function secondaryMenuFocusable(modal) {

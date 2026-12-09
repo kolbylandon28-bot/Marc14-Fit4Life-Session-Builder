@@ -515,7 +515,7 @@ function recommendedLoadFor(client, exercise, rx) {
 }
 function effortSelect(exerciseName, value) {
   const select = document.createElement("select"); select.setAttribute("aria-label",exerciseName + " effort");
-  [["","How hard was it? (optional)"],[6,"Easy"],[7,"Moderate"],[8,"Hard"],[9,"Very hard"],[10,"Maximum \u00b7 nothing left"]].forEach(([optionValue,text]) => { const option = document.createElement("option"); option.value = optionValue; option.textContent = text; select.appendChild(option); });
+  [["","Optional"],[6,"Easy"],[7,"Moderate"],[8,"Hard"],[9,"Very hard"],[10,"Maximum \u00b7 nothing left"]].forEach(([optionValue,text]) => { const option = document.createElement("option"); option.value = optionValue; option.textContent = text; select.appendChild(option); });
   if (value != null) select.value = String(value); return select;
 }
 

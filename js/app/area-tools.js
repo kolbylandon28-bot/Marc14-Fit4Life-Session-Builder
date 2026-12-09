@@ -593,7 +593,7 @@ async function loadGymFiles() {
    Who is working, and what they are booked for, in one week. Shifts come from the schedule
    and sessions from the coaching calendar, so a trainer sees their whole day rather than
    half of it on each of two screens. */
-let rotaState = { weekOf: "", mine: false, area: "", shifts: [], loaded: false };
+let rotaState = { weekOf: "", mine: false, area: "", areaChosen: false, shifts: [], loaded: false };
 
 const rotaMonday = (from) => {
   const date = from ? new Date(from + "T12:00:00") : new Date();
@@ -616,6 +616,7 @@ function rotaSessionsFor(dayKeyValue) {
   const me = (window.fit4lifeCloudIdentity || {}).id;
   return allCoachCalendarEvents()
     .filter((event) => event.date === dayKeyValue)
+    .filter((event) => !rotaState.area || typeof calendarEventInArea !== "function" || calendarEventInArea(event, rotaState.area))
     .filter((event) => !rotaState.mine || event.trainerId === me)
     .sort((a, b) => String(a.startTime || "").localeCompare(String(b.startTime || "")));
 }
@@ -692,9 +693,11 @@ function shiftRotaWeek(days) {
 }
 
 function toggleRotaMine() { rotaState.mine = !rotaState.mine; renderRotaModule(); }
-function setRotaArea(key) { rotaState.area = rotaState.area === key ? "" : key; renderRotaModule(); }
+function setRotaArea(key) { rotaState.areaChosen = true; rotaState.area = rotaState.area === key ? "" : key; renderRotaModule(); }
 
 async function loadRota(force) {
+  // Standing in the Pool means the Pool's rota, until you say otherwise.
+  if (!rotaState.areaChosen) rotaState.area = typeof activeWorkArea === "function" ? (activeWorkArea() || "") : "";
   if (rotaState.loaded && !force) { renderRotaModule(); return; }
   const days = rotaWeekDays();
   if (typeof window.fit4lifeCloudListShifts === "function") {

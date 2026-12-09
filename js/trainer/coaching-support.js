@@ -45,14 +45,45 @@ function openClientCheckIn(reviewType,assignmentId) {
   selectedRecoveryAssignmentId = selectedCheckInReviewType === "recovery_24_48" ? String(assignmentId || "") : "";
   portalRole = "client"; show("checkin"); selectedCheckInProfileId = ""; byId("checkInLookup").value = ""; byId("checkInProfileId").value = ""; byId("checkInLookupResults").innerHTML = ""; byId("checkInForm").classList.remove("show"); byId("checkInConfirmation").style.display = "none";
   setClientCheckInMode();
-  byId("checkInPain").value = "0"; fillSelectOptions(byId("checkInPainArea"),painLocationOptions(true),""); byId("checkInPainMovement").value = "no"; updateCheckInPainFields();
+  byId("checkInPain").value = ""; resetCheckInScales(); fillSelectOptions(byId("checkInPainArea"),painLocationOptions(true),""); byId("checkInPainMovement").value = "no"; updateCheckInPainFields();
   if (byId("checkInRecovery")) byId("checkInRecovery").value = "4";
   if (byId("checkInRecoverySoreness")) byId("checkInRecoverySoreness").value = "2";
   if (byId("checkInNextReadiness")) byId("checkInNextReadiness").value = "yes";
   if (byId("checkInPainTrend")) byId("checkInPainTrend").value = "none";
   if (byId("checkInRecoveryNote")) byId("checkInRecoveryNote").value = "";
+  setCheckInSubmitSent(false);
   setTimeout(() => byId("checkInLookup").focus(),20);
 }
+/* Every scale opens blank on purpose. A pre-answered 3 is the pain field's defect one
+   column over: the trainer cannot tell a measurement from a skipped row. Blank also stops
+   a resubmission carrying the previous week's answers forward. */
+const CHECKIN_SCALE_DEFAULTS = { checkInAdherence:"", checkInSleep:"", checkInStress:"", checkInSoreness:"", checkInEnergy:"", checkInConfidence:"", checkInMotivation:"" };
+/* The Week 1 review asks whether the starter plan was too hard, unclear or too long. All
+   three pre-selected the no-problem answer, which is the same mechanic as the pain field:
+   a client who never looked at them told the trainer the first week went fine. */
+const CHECKIN_STARTER_DEFAULTS = { checkInWorkoutFit:"", checkInExerciseClarity:"", checkInSessionFit:"" };
+function resetCheckInScales() {
+  Object.keys(CHECKIN_SCALE_DEFAULTS).forEach((id) => { const node = byId(id); if (node) node.value = CHECKIN_SCALE_DEFAULTS[id]; });
+  Object.keys(CHECKIN_STARTER_DEFAULTS).forEach((id) => { const node = byId(id); if (node) node.value = CHECKIN_STARTER_DEFAULTS[id]; });
+}
+
+/* A live Send button over a confirmation below the fold wrote a second record on a second
+   tap. Locked until the form is reopened or another profile is picked. */
+function setCheckInSubmitSent(sent) {
+  const button = byId("checkInSubmitBtn"); if (!button) return;
+  button.disabled = Boolean(sent);
+  if (sent) button.textContent = "Check-in sent"; else setClientCheckInMode();
+}
+
+/* A refusal has to show the field it is about - the pain question sits in a collapsible. */
+function focusCheckInField(id) {
+  const node = byId(id); if (!node) return null;
+  const section = node.closest && node.closest("details"); if (section) section.open = true;
+  if (node.scrollIntoView) node.scrollIntoView({ block:"center" });
+  if (node.focus) node.focus();
+  return node;
+}
+
 function updateCheckInPainFields() {
   const hasPain = Number(byId("checkInPain") && byId("checkInPain").value || 0) > 0;
   ["checkInPainAreaField","checkInPainMovementField"].forEach((id) => { const field = byId(id); if (field) field.hidden = !hasPain; });
@@ -79,7 +110,7 @@ function selectCheckInProfile(profileId) {
   byId("checkInClientTitle").textContent = profile.name + (recovery ? " · Recovery pulse" : starter ? " · Week 1 starter review" : " · Weekly check-in");
   byId("checkInFormIntro").textContent = recovery ? "This should take less than one minute. Your trainer will receive it in the review queue." : starter ? "Look back at your first week. Your answers help the coach make small, useful adjustments while keeping the routine familiar." : "Use the last seven days. There are no perfect answers—accuracy helps the trainer.";
   if (starterFields) starterFields.classList.toggle("show",starter);
-  byId("checkInForm").classList.add("show"); byId("checkInConfirmation").style.display = "none"; return profile;
+  byId("checkInForm").classList.add("show"); byId("checkInConfirmation").style.display = "none"; setCheckInSubmitSent(false); return profile;
 }
 function saveClientCheckIn() {
   const profile = loadProfiles().find((item) => item.id === byId("checkInProfileId").value); if (!profile) { showToast("Find your saved profile first"); return null; }
@@ -89,12 +120,30 @@ function saveClientCheckIn() {
   if (recovery && recoveryFollowUpsForProfile(profile.id).some((item) => item.assignmentId === recoveryAssignment.id)) { showToast("This recovery pulse was already sent"); openClientTab("home"); return null; }
   const movementChanged = byId("checkInPainMovement") && byId("checkInPainMovement").value === "yes";
   if (movementChanged && Number(byId("checkInPain").value) < 2) byId("checkInPain").value = "2";
-  const pain = Number(byId("checkInPain").value), painArea = byId("checkInPainArea") && byId("checkInPainArea").value || "";
-  if (pain > 0 && !painArea) { showToast("Choose where you felt the pain or discomfort"); byId("checkInPainArea").focus(); return null; }
+  /* Unanswered is not an answer. A pain level and a workout count the client never
+     touched are claims about their body and their week, so the form refuses to guess. */
+  /* Blank maps to null BEFORE Number() ever sees it. A bare Number("") is 0, which is
+     green - that is how the calibration baseline lost its safety flag entirely. */
+  const painRaw = String(byId("checkInPain") && byId("checkInPain").value || "").trim();
+  const painAnswer = painRaw === "" ? null : Number(painRaw);
+  if (painAnswer == null || isNaN(painAnswer)) { showToast("Answer the pain question before sending"); focusCheckInField("checkInPain"); return null; }
+  if (!recovery && !String(byId("checkInAdherence") && byId("checkInAdherence").value || "")) { showToast("Choose how many planned workouts you completed"); focusCheckInField("checkInAdherence"); return null; }
+  if (!recovery) {
+    const blankScale = Object.keys(CHECKIN_SCALE_DEFAULTS).find((id) => id !== "checkInAdherence" && !String(byId(id) && byId(id).value || ""));
+    if (blankScale) { showToast("Answer the remaining 1-5 questions before sending"); focusCheckInField(blankScale); return null; }
+  }
+  if (starter) {
+    const unanswered = Object.keys(CHECKIN_STARTER_DEFAULTS).find((id) => !String(byId(id) && byId(id).value || ""));
+    if (unanswered) { showToast("Answer all three first-week questions before sending"); focusCheckInField(unanswered); return null; }
+  }
+  const pain = painAnswer, painArea = byId("checkInPainArea") && byId("checkInPainArea").value || "";
+  if (pain > 0 && !painArea) { showToast("Choose where you felt the pain or discomfort"); focusCheckInField("checkInPainArea"); return null; }
   const recoveryNote = recovery ? byId("checkInRecoveryNote").value.trim() : "";
   const record = { id:"checkin-" + Date.now() + "-" + Math.random().toString(16).slice(2), profileId:profile.id, client:profile.name, date:new Date().toISOString().slice(0,10), createdAt:new Date().toISOString(), reviewType:selectedCheckInReviewType, assignmentId:recoveryAssignment && recoveryAssignment.id || "", sessionId:recoveryAssignment && assignmentSessionIds(recoveryAssignment)[0] || "", completedAt:recoveryAssignment && recoveryAssignment.completedAt || "", programId:program && program.id || recoveryAssignment && recoveryAssignment.programId || "", programWeek:starter ? 1 : recoveryAssignment && recoveryAssignment.programWeek || null, adherence:recovery ? null : Number(byId("checkInAdherence").value), sleep:recovery ? null : Number(byId("checkInSleep").value), stress:recovery ? null : Number(byId("checkInStress").value), soreness:recovery ? Number(byId("checkInRecoverySoreness").value) : Number(byId("checkInSoreness").value), energy:recovery ? Number(byId("checkInRecovery").value) : Number(byId("checkInEnergy").value), recovery:recovery ? Number(byId("checkInRecovery").value) : null, nextSessionReadiness:recovery ? byId("checkInNextReadiness").value : "", painTrend:recovery ? byId("checkInPainTrend").value : "", confidence:recovery ? null : Number(byId("checkInConfidence").value), motivation:recovery ? null : Number(byId("checkInMotivation").value), pain, painLevel:normalizePainLevel(pain,movementChanged), painArea, movementChanged, workoutFit:starter ? byId("checkInWorkoutFit").value : "", exerciseClarity:starter ? byId("checkInExerciseClarity").value : "", sessionFit:starter ? byId("checkInSessionFit").value : "", win:recovery ? "" : byId("checkInWin").value.trim(), challenge:recovery ? recoveryNote : byId("checkInChallenge").value.trim(), schedule:recovery ? "" : byId("checkInSchedule").value.trim(), note:recoveryNote, question:recovery ? "" : byId("checkInQuestion").value.trim(), reviewedAt:"", reviewedBy:"", trainerReply:"" };
   const items = loadCheckIns(); items.unshift(record); if (!writeCheckIns(items)) return null; runAutomations(false);
+  setCheckInSubmitSent(true);
   const confirmation = byId("checkInConfirmation"); confirmation.style.display = "block"; confirmation.textContent = recovery ? "Recovery pulse sent to " + (profile.assignedTrainerName || "your coaching team") + " for review. You can return home now." : starter ? "Week 1 review sent. Your trainer can now compare workout fit, exercise clarity, session length, recovery, pain, and confidence before Week 2." : "Check-in sent. Your trainer will see your adherence, recovery, confidence, motivation, pain report, and questions in the coaching studio.";
+  if (confirmation.scrollIntoView) confirmation.scrollIntoView({ block:"center" });
   renderTrainerAttention();
   showToast(recovery ? "Recovery pulse sent to your trainer" : starter ? "Week 1 review sent to the trainer" : "Weekly check-in sent to the trainer");
   if (recovery) setTimeout(() => openClientTab("home"),650);
@@ -220,7 +269,7 @@ function renderAdvancedStudio() {
   const renderers = { review:renderClientCoachingModule, monitoring:renderMonitoringModule, templates:renderMarketplaceModule, organization:renderOrganizationModule, alerts:renderAutomationsModule };
   byId("advancedContent").innerHTML = (renderers[advancedState.tab] || renderClientCoachingModule)(); return true;
 }
-function numberAverage(items,key) { const values = items.map((item) => Number(item[key])).filter(Number.isFinite); return values.length ? values.reduce((a,b) => a+b,0) / values.length : null; }
+function numberAverage(items,key) { const values = items.map((item) => item[key] == null || item[key] === "" ? NaN : Number(item[key])).filter(Number.isFinite); return values.length ? values.reduce((a,b) => a+b,0) / values.length : null; }
 function checkInCoachSummary(profile) {
   const items = profile ? weeklyCheckInsForProfile(profile.id).slice(0,4) : []; if (!items.length) return { headline:"No weekly check-in yet", copy:"Ask the client to complete the weekly check-in so recovery, adherence, motivation, and barriers can inform the next plan.", action:"repeat", risk:"mid" };
   const latest = items[0], adherence = numberAverage(items,"adherence"), stress = numberAverage(items,"stress"), energy = numberAverage(items,"energy"), confidence = numberAverage(items,"confidence"), pain = Math.max(...items.map((item) => Number(item.pain) || 0));
@@ -229,7 +278,7 @@ function checkInCoachSummary(profile) {
   else if ((adherence != null && adherence < 50) || (stress != null && stress >= 4) || (energy != null && energy <= 2)) { headline = "Recovery or adherence needs adjustment"; action = "reduce"; risk = "mid"; }
   else if (adherence >= 75 && stress <= 3 && energy >= 3 && confidence >= 3.5) { headline = "Ready for a small progression"; action = "progress"; }
   const starterFit = latest.reviewType === "starter_week_1" ? " Starter fit: difficulty " + String(latest.workoutFit || "not entered").replace(/_/g," ") + ", exercise clarity " + String(latest.exerciseClarity || "not entered").replace(/_/g," ") + ", session length " + String(latest.sessionFit || "not entered").replace(/_/g," ") + "." : "";
-  const copy = "Last 4 check-ins: " + Math.round(adherence == null ? 0 : adherence) + "% adherence · stress " + (stress == null ? "—" : stress.toFixed(1)) + "/5 · energy " + (energy == null ? "—" : energy.toFixed(1)) + "/5 · confidence " + (confidence == null ? "—" : confidence.toFixed(1)) + "/5." + starterFit + (latest.challenge ? " Current barrier: " + latest.challenge : "") + (latest.schedule ? " Schedule note: " + latest.schedule : "") + (latest.question ? " Client question: " + latest.question : "");
+  const copy = "Last 4 check-ins: " + (adherence == null ? "—" : Math.round(adherence) + "%") + " adherence · stress " + (stress == null ? "—" : stress.toFixed(1)) + "/5 · energy " + (energy == null ? "—" : energy.toFixed(1)) + "/5 · confidence " + (confidence == null ? "—" : confidence.toFixed(1)) + "/5." + starterFit + (latest.challenge ? " Current barrier: " + latest.challenge : "") + (latest.schedule ? " Schedule note: " + latest.schedule : "") + (latest.question ? " Client question: " + latest.question : "");
   return { headline,copy,action,risk,latest,adherence,stress,energy,confidence,pain };
 }
 function workloadSnapshot(profile) {
@@ -734,7 +783,7 @@ function saveAutomationRule() { if (!requireTrainerMutation("create automations"
 function deleteAutomationRule(id) { if (!requireTrainerMutation("delete automations")) return false; if (!writeLocalArray(AUTOMATIONS_KEY,loadAutomations().filter((item) => item.id !== id),200)) return false; renderAdvancedStudio(); return true; }
 function toggleAutomationRule(id) { if (!requireTrainerMutation("change automations")) return false; const rules = loadAutomations(), rule = rules.find((item) => item.id === id); if (!rule) return false; rule.enabled = rule.enabled === false; if (!writeLocalArray(AUTOMATIONS_KEY,rules,200)) return false; renderAdvancedStudio(); return true; }
 function dismissAutomationAlert(id) { if (!requireTrainerMutation("handle automation alerts")) return false; if (!writeLocalArray(AUTOMATION_ALERTS_KEY,loadAutomationAlerts().filter((item) => item.id !== id),500)) return false; renderAdvancedStudio(); renderCoachInsights(); showToast("Automation alert marked handled"); return true; }
-function automationMatch(rule,profile) { const checkin = weeklyCheckInsForProfile(profile.id)[0], allCheckIns = checkInsForProfile(profile.id), assignment = assignmentForClient(profile.id), workload = workloadSnapshot(profile), threshold = Number(rule.threshold); if (rule.trigger === "checkin_stress") return checkin && Number(checkin.stress) >= threshold; if (rule.trigger === "checkin_adherence") return checkin && Number(checkin.adherence) <= threshold; if (rule.trigger === "pain") return (allCheckIns[0] && Number(allCheckIns[0].pain) >= 2) || (assignment && assignment.clientReview && ["changed","stopped"].includes(assignment.clientReview.pain)); if (rule.trigger === "review_waiting") return assignment && assignmentStatus(assignment) === "completed"; if (rule.trigger === "plateau") return workload.plateaus.length >= Math.max(1,threshold || 1); return false; }
+function automationMatch(rule,profile) { const checkin = weeklyCheckInsForProfile(profile.id)[0], allCheckIns = checkInsForProfile(profile.id), assignment = assignmentForClient(profile.id), workload = workloadSnapshot(profile), threshold = Number(rule.threshold); if (rule.trigger === "checkin_stress") return checkin && Number(checkin.stress) >= threshold; if (rule.trigger === "checkin_adherence") return Boolean(checkin) && checkin.adherence != null && checkin.adherence !== "" && Number(checkin.adherence) <= threshold; if (rule.trigger === "pain") return (allCheckIns[0] && Number(allCheckIns[0].pain) >= 2) || (assignment && assignment.clientReview && ["changed","stopped"].includes(assignment.clientReview.pain)); if (rule.trigger === "review_waiting") return assignment && assignmentStatus(assignment) === "completed"; if (rule.trigger === "plateau") return workload.plateaus.length >= Math.max(1,threshold || 1); return false; }
 function runAutomations(showResult) { const rules = loadAutomations().filter((rule) => rule.enabled !== false), profiles = loadProfiles(), existing = loadAutomationAlerts(), today = new Date().toISOString().slice(0,10); let fired = 0; rules.forEach((rule) => profiles.forEach((profile) => { if (!automationMatch(rule,profile) || existing.some((alert) => alert.ruleId === rule.id && alert.profileId === profile.id && String(alert.createdAt).slice(0,10) === today)) return; const alert = { id:"alert-" + Date.now() + "-" + Math.random().toString(16).slice(2),ruleId:rule.id,profileId:profile.id,client:profile.name,title:rule.name,action:rule.action,actionLabel:AUTOMATION_ACTION_LABELS[rule.action],copy:"Triggered by: " + AUTOMATION_TRIGGER_LABELS[rule.trigger] + " " + rule.threshold + ". Trainer review required before changing the plan.",createdAt:new Date().toISOString() }; existing.unshift(alert); fired++; })); writeLocalArray(AUTOMATION_ALERTS_KEY,existing,500); if (normalizedAdvancedTab(advancedState.tab) === "alerts" && byId("advancedContent")) renderAdvancedStudio(); renderTrainerAttention(); if (showResult) showToast(fired ? fired + " trainer alerts created" : "No new alert conditions matched"); return fired; }
 
 function exportProgress() {

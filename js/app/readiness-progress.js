@@ -126,7 +126,7 @@ function goalContractCurrentEvidence(profile,contractValue) {
     return {value:completed.length,source:"Completed workouts in the last 7 days",automatic:true};
   }
   if (type === "exercise_load" || type === "exercise_reps") {
-    const matches = trainerEntriesFor(profile.name).filter((entry) => entry.type === "set" && entry.data && (!contract.exercise || String(entry.label || "").toLowerCase() === contract.exercise.toLowerCase())).sort((a,b) => String(b.date || "").localeCompare(String(a.date || "")));
+    const matches = trainerEntriesFor(profile.name,profile).filter((entry) => entry.type === "set" && entry.data && (!contract.exercise || String(entry.label || "").toLowerCase() === contract.exercise.toLowerCase())).sort((a,b) => String(b.date || "").localeCompare(String(a.date || "")));
     const data = matches[0] && matches[0].data || {}, value = type === "exercise_load" ? goalNumber(data.load) : goalNumber(data.reps);
     return {value,source:matches[0] ? "Latest logged " + (contract.exercise || matches[0].label) : "No matching exercise result yet",automatic:true};
   }
@@ -1674,9 +1674,10 @@ function logExerciseSet(session, exercise, loadInput, repsInput, unitSelect, rpe
   const reps = repsInput.value === "" ? null : Number(repsInput.value);
   const unit = unitSelect.value || "lb", rpe = rpeSelect.value === "" ? null : Number(rpeSelect.value);
   const calibrationDomains = Array.isArray(exercise.baselineDomains) ? [...exercise.baselineDomains] : [], calibration = calibrationDomains.length > 0;
-  const baselineConfidence = calibration && byId("activeBaselineConfidence") ? Number(byId("activeBaselineConfidence").value) : null, baselinePain = calibration && byId("activeBaselinePain") ? Number(byId("activeBaselinePain").value) : null;
+  const baselineConfidence = calibration && byId("activeBaselineConfidence") ? Number(byId("activeBaselineConfidence").value) : null, baselinePain = calibration && byId("activeBaselinePain") ? scoredFieldValue("activeBaselinePain") : null;
   if (load == null && reps == null) { showToast(unit === "session" ? "Enter completed minutes or distance first" : "Enter the completed weight or reps first"); return false; }
   if (calibration && rpe == null) { showToast("Choose an effort score for this calibration set"); return false; }
+  if (calibration && baselinePain == null) { showToast("Choose a pain level for this calibration set"); if (byId("activeBaselinePain")) byId("activeBaselinePain").focus(); return false; }
   const pieces = [];
   if (load != null) pieces.push(load + (unit === "bodyweight" ? "" : " " + unit));
   else if (unit === "bodyweight") pieces.push("Bodyweight");
@@ -1724,7 +1725,8 @@ function reviewSessions() {
   ];
 }
 function updateReviewPainFields() {
-  const hasPain = byId("reviewPain") && byId("reviewPain").value !== "none";
+  const answer = String(byId("reviewPain") && byId("reviewPain").value || "");
+  const hasPain = Boolean(answer) && answer !== "none";
   ["reviewInjuryAreaField","reviewMovementChangedField","reviewPainScoreField","reviewPainExerciseField","reviewInjuryDetailsField","reviewPainActionField"].forEach((id) => { const field = byId(id); if (field) field.hidden = !hasPain; });
   if (!hasPain) {
     if (byId("reviewInjuryArea")) byId("reviewInjuryArea").value = "";
@@ -1758,7 +1760,7 @@ function openWorkoutReview() {
      indistinguishable from a real one, and "2 reps left" is a training decision. */
   byId("reviewDifficulty").value = ""; byId("reviewCompletion").value = "all"; byId("reviewEnergy").value = "";
   byId("reviewRir").value = ""; byId("reviewForm").value = "strong"; byId("reviewRange").value = "full"; byId("reviewTimeFit").value = "yes";
-  byId("reviewPain").value = "none";
+  byId("reviewPain").value = "";
   fillSelectOptions(byId("reviewInjuryArea"),painLocationOptions(true),"");
   byId("reviewMovementChanged").value = "no"; byId("reviewPainScore").value = ""; byId("reviewPainExercise").value = ""; byId("reviewInjuryDetails").value = ""; byId("reviewNotes").value = "";
   byId("reviewLiked").value = ""; byId("reviewDisliked").value = ""; byId("reviewQuestions").value = "";
@@ -1852,6 +1854,9 @@ function saveWorkoutReview(openAnalysis) {
   const movementChanged = byId("reviewMovementChanged").value === "yes";
   let painValue = byId("reviewPain").value;
   if (movementChanged && painLevelInfo(painValue).rank < PAIN_LEVELS.orange.rank) { painValue = "changed"; byId("reviewPain").value = painValue; }
+  /* normalizePainLevel falls back to "green" for an unknown key, so a blank saved as
+     no-pain. Refused before it reaches the normalizer, not after. */
+  if (!String(byId("reviewPain") && byId("reviewPain").value || "")) { showToast("Answer the pain question before saving this review"); if (byId("reviewPain")) { const box = byId("reviewPain").closest && byId("reviewPain").closest("details"); if (box) box.open = true; byId("reviewPain").focus(); } return null; }
   const painLevel = normalizePainLevel(painValue,movementChanged), injuryArea = byId("reviewInjuryArea").value, injuryDetails = byId("reviewInjuryDetails").value.trim(), painExercise = byId("reviewPainExercise").value.trim() || (painRequiresSafetyHold(painLevel,movementChanged) ? injuryDetails : ""), rawPainScore = byId("reviewPainScore").value;
   if (painValue !== "none" && !injuryArea) { showToast("Choose the body area so the safety filter and trainer know what to review"); byId("reviewInjuryArea").focus(); return null; }
   if (painRequiresSafetyHold(painLevel,movementChanged) && injuryDetails.length < 5) { showToast("Briefly describe which movement caused the pain and what changed"); byId("reviewInjuryDetails").focus(); return null; }
@@ -1867,7 +1872,7 @@ function saveWorkoutReview(openAnalysis) {
   };
   const injuryText = review.pain !== "none" ? " · " + (review.injuryArea ? INJURY_LABELS[review.injuryArea] : "Pain reported") : " · No pain reported";
   const savedReview = addProgressEntry({
-    type: "workout", client: session.spec.client || chosen.label, sessionId: session.sessionId,
+    type: "workout", client: session.spec.client || chosen.label, profileId:session.spec.profileId || "", sessionId: session.sessionId,
     label: session.goalLabel + " workout review", value: sets.length + " logged sets · difficulty " + (review.difficulty == null ? "—" : review.difficulty) + "/10",
     note: (review.completion === "all" ? "Completed" : "Completion: " + review.completion) + injuryText + (review.notes ? " · " + review.notes : ""), data: review,
   });

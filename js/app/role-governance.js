@@ -245,7 +245,8 @@ function openOwnerRequestTarget(id) {
   const request = loadOwnerRequests().find((item) => item.id === id); if (!request) return false;
   if (["exercise_add","exercise_edit","exercise_retire"].includes(request.type)) { openCoachDestination("library"); return true; }
   if (["organization_export","organization_setting"].includes(request.type)) { openCoachDestination("settings"); return true; }
-  if (request.type === "template_change") { openCoachDestination("workouts"); return true; }
+  // "workouts" is not a nav key; the saved-workouts destination is "saved".
+  if (request.type === "template_change") { openCoachDestination("saved"); return true; }
   if (request.profileId) { const profile = loadProfiles().find((item) => item.id === request.profileId); if (profile) { selectedTrainerClient = profile.name; trainerSummaryState.tab = "details"; show("trainer"); renderTrainerHub(profile.name); return true; } }
   openCoachDestination("clients"); return true;
 }

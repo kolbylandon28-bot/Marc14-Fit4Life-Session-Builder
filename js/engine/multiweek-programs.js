@@ -206,7 +206,7 @@ function starterProgramPhase(week) {
   if (week === 1) return {
     name:"Learn the rhythm",
     setDelta:-1,
-    rir:[3,4], reserve:true, note:"",
+    rirTarget:[3,4], reserve:true, note:"",
     directive:"Learn the exercise order, establish comfortable starting loads, and finish every set knowing you could repeat the movement cleanly.",
     reviewRequired:true,
     reviewType:"starter_week_1",
@@ -216,13 +216,13 @@ function starterProgramPhase(week) {
   if (week === 2) return {
     name:"Repeat with confidence",
     setDelta:0,
-    rir:[3,3], reserve:true, note:"",
+    rirTarget:[3,3], reserve:true, note:"",
     directive:"Repeat the same workouts. Add only the smallest load or one clean rep when Week 1 felt controlled—never change both at once.",
   };
   return {
     name:"Own the routine",
     setDelta:0,
-    rir:[2,3], reserve:true, note:"",
+    rirTarget:[2,3], reserve:true, note:"",
     directive:"Keep the same exercise menu and show more control, smoother setup, and consistent effort. This is practice with progression, not a max-out week.",
     reviewRequired:true,
     reviewType:"starter_completion",
@@ -237,7 +237,7 @@ function returnProgramPhase(week) {
   if (week === 1) return {
     name:"Find today's numbers",
     setDelta:-1,
-    rir:[3,4], reserve:true, note:"",
+    rirTarget:[3,4], reserve:true, note:"",
     directive:"Work from where you are now, not where you were. Every set ends with reps to spare - this week measures, it does not test.",
     reviewRequired:true,
     reviewType:"return_week_1",
@@ -247,13 +247,13 @@ function returnProgramPhase(week) {
   if (week === 2) return {
     name:"Rebuild",
     setDelta:0,
-    rir:[2,3], reserve:true, note:"",
+    rirTarget:[2,3], reserve:true, note:"",
     directive:"Same movements. Add 2.5-5% only where every rep last week was clean. Chasing an old number is how the back goes.",
   };
   return {
     name:"Consolidate",
     setDelta:0,
-    rir:[2,2], reserve:true, note:"",
+    rirTarget:[2,2], reserve:true, note:"",
     directive:"Hold these loads and make them repeatable. The next block is where it climbs; this week earns the right to it.",
     reviewRequired:true,
     reviewType:"return_completion",
@@ -296,16 +296,20 @@ function progressSession(base, phase) {
       /* Shift, do not overwrite. The old line assigned one phase string to every
          block, so an Overload week prescribed the warm-up at RPE 8-9 alongside the
          top set. Shifting keeps each block's own distance from failure. */
-      Object.assign(block.rx, shiftEffort(block.rx, phase.rirShift));
-      if (!block.rx.rir) block.rx.rpe = phase.rpe;
+      /* An explicit rirTarget wins over a delta. The Starter and Return phases carry one
+         because their weeks are absolute positions, not nudges off an unknown base. */
+      Object.assign(block.rx, Array.isArray(phase.rirTarget)
+        ? setEffortTarget(block.rx, phase.rirTarget, phase.note)
+        : shiftEffort(block.rx, phase.rirShift));
     }
     if (phase.deload && block.items.length > 2) block.items = block.items.slice(0, Math.max(2, block.items.length - 1));
     block.items.forEach((ex) => { ex.rx = { ...block.rx }; });
     block.groups = block.items.map((ex) => ({ type: "straight", items: [ex] }));
   });
   session.prescription.sets = adjustSetCount(session.prescription.sets, phase.setDelta);
-  Object.assign(session.prescription, shiftEffort(session.prescription, phase.rirShift));
-  if (!session.prescription.rir) session.prescription.rpe = phase.rpe;
+  Object.assign(session.prescription, Array.isArray(phase.rirTarget)
+    ? setEffortTarget(session.prescription, phase.rirTarget, phase.note)
+    : shiftEffort(session.prescription, phase.rirShift));
   return session;
 }
 function rotateProgramAccessories(session,week,seed) {
@@ -533,7 +537,7 @@ function generateCalibrationProgram() {
   });
   const majorLiftAnchors = attachMajorLiftCalibration(days,setup,planId,1);
   days.forEach((day) => { finalizeGeneratedSession(day.session); });
-  const phase = {name:"Establish starting points",setDelta:-1,rir:[3,4], reserve:true, note:"this is not a test",directive:"Run this workout at conservative effort. Only the clearly marked anchors collect baseline evidence; everything else builds familiarity without extra testing. Build the next workout once this one has been completed and reviewed."};
+  const phase = {name:"Establish starting points",setDelta:-1,rirTarget:[3,4], reserve:true, note:"this is not a test",directive:"Run this workout at conservative effort. Only the clearly marked anchors collect baseline evidence; everything else builds familiarity without extra testing. Build the next workout once this one has been completed and reviewed."};
   setup.days = weeklyDays; setup.weeks = 1; setup.programMode = "calibration"; setup.starter = false; setup.baselineRequiredDomains = required; setup.baselinePlanId = planId; setup.calibrationAnchorSessions = Math.max(schedule.length,majorLiftAnchors ? Math.min(weeklyDays,2) : 0); setup.majorLiftCalibrationAnchors = majorLiftAnchors;
   currentProgram = applyProgramDayDefaults({setup,weeks:[{number:1,phase,reviewRequired:false,days}],calibration:true,baselinePlanId:planId,createdAt:new Date().toISOString(),lifecycle:"draft",versionNumber:1,versions:[],approval:{status:"draft",required:true}},profile);
   profile.baseline = {...(profile.baseline || {}),version:BASELINE_VERSION,status:"planned",planId,goals:setup.goals,requiredDomains:required,plannedSessions:schedule.length,plannedWeekDays:weeklyDays,plannedAt:new Date().toISOString()}; profile.updatedAt = new Date().toISOString();

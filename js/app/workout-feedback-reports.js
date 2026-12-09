@@ -170,6 +170,7 @@
     if (portalRole === "client" && assignment && assignment.coachReviewedAt) { showToast("Your trainer already reviewed this submission. The saved record remains in your history."); return null; }
     const movementChanged = byId("reviewMovementChanged").value === "yes"; let painValue = byId("reviewPain").value;
     if (movementChanged && painLevelInfo(painValue).rank < PAIN_LEVELS.orange.rank) painValue = "changed";
+    if (!String(byId("reviewPain") && byId("reviewPain").value || "")) { showToast("Answer the pain question before saving this review"); if (byId("reviewPain")) { const box = byId("reviewPain").closest && byId("reviewPain").closest("details"); if (box) box.open = true; byId("reviewPain").focus(); } return null; }
     const painLevel = normalizePainLevel(painValue,movementChanged), injuryArea = byId("reviewInjuryArea").value, injuryDetails = byId("reviewInjuryDetails").value.trim(), rawPainScore = byId("reviewPainScore").value;
     if (painValue !== "none" && !injuryArea) { showToast("Choose the body area so your trainer knows what to review"); byId("reviewInjuryArea").focus(); return null; }
     if (painRequiresSafetyHold(painLevel,movementChanged) && injuryDetails.length < 5) { showToast("Briefly describe which movement caused the pain and what changed"); byId("reviewInjuryDetails").focus(); return null; }

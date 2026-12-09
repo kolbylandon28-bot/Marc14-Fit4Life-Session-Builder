@@ -40,7 +40,16 @@ function buildSession(spec, seed) {
   const baseRx = goalRx(spec.goal, spec);
   /* A limitation that caps effort has to land before the block prescriptions derive
      from it, or every block would need to re-apply it. */
-  const ageRx = applyLimitationRxCaps(ageAdjustRx(baseRx, spec.age, spec.goal), spec.limitations);
+  /* The tags live on spec.injuries. Every spec builder writes that key - generation.js:248,
+     forms.js:424, readiness-progress.js - and the rest of the engine reads it
+     (exerciseConstraintIssues, coachingLimitationIssues). This line originally read
+     spec.limitations, which NOTHING in js/ writes, so applyLimitationRxCaps was handed
+     undefined on every call and no limitation effort cap ever fired for any client: a
+     lowintensity tag left a hypertrophy client at RPE 8-9 "last set within 1-2 of failure",
+     byte-identical to an untagged one. spec.limitations is kept as a fallback for any
+     caller that does pass it. */
+  const limitationTags = spec.injuries || spec.limitations;
+  const ageRx = applyLimitationRxCaps(ageAdjustRx(baseRx, spec.age, spec.goal), limitationTags);
   const tp = TIME_PROFILE[spec.minutes] || TIME_PROFILE[60];
   const mainRx = {
     ...ageRx,

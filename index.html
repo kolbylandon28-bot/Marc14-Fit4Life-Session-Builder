@@ -26,7 +26,7 @@
 <meta property="og:url" content="https://app.ofourmaking.com/">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="manifest" href="manifest.webmanifest?v=20261207-v193-front-door">
+<link rel="manifest" href="manifest.webmanifest?v=20261208-v198-client-ux-fixes">
 <link rel="icon" href="theme-assets/oom-mark-512.png" type="image/png">
 <link rel="apple-touch-icon" href="theme-assets/oom-mark-512.png">
 <title>Of Our Making — Training Platform</title>
@@ -36,7 +36,7 @@
 (function(){var m="platform";try{var g=new URLSearchParams(location.search).get("gym");if(g&&String(g).trim())m="branch";}catch(_){}
 document.documentElement.setAttribute("data-gate-identity",m);})();
 </script>
-<link rel="stylesheet" href="styles.css?v=20261207-v193-front-door">
+<link rel="stylesheet" href="styles.css?v=20261208-v198-client-ux-fixes">
 <style>
 .branch-switcher{position:relative;flex:0 0 auto}
 .branch-switcher-btn{display:inline-flex;align-items:center;gap:7px;max-width:210px;border:1px solid var(--line);background:var(--slate-2);color:var(--text-dim);border-radius:7px;padding:8px 10px;font:700 11px var(--display);letter-spacing:.06em;text-transform:uppercase;cursor:pointer;transition:border-color .16s ease,color .16s ease}
@@ -444,7 +444,7 @@ document.documentElement.setAttribute("data-gate-identity",m);})();
         <div class="result-box" id="oneRmResult" aria-live="polite"></div>
       </article>
 
-      <article class="utility-card">
+      <article class="utility-card" id="toolsPlateMath">
         <div class="utility-head"><div><h3 class="utility-title">Plate Math</h3><p class="utility-sub">Build the target weight evenly on a standard bar.</p></div></div>
         <div class="compact-grid">
           <div class="compact-field"><label for="plateTarget">Target total</label><input id="plateTarget" type="number" min="0" step="0.5" value="225"></div>
@@ -487,7 +487,7 @@ document.documentElement.setAttribute("data-gate-identity",m);})();
         <div class="tool-actions"><button class="small-btn primary" id="intervalStartBtn" onclick="toggleIntervalTimer()">Start</button><button class="small-btn" onclick="resetIntervalTimer()">Reset</button><button class="small-btn" id="intervalFullscreenBtn" onclick="toggleTimerFullscreen('intervalTimerCard')">Fullscreen</button></div>
       </article>
 
-      <article class="utility-card">
+      <article class="utility-card" id="toolsRpeGuide">
         <div class="utility-head"><div><h3 class="utility-title">RPE / RIR Guide</h3><p class="utility-sub">Use reps in reserve to coach effort without guessing exact load.</p></div></div>
         <table class="guide-table"><thead><tr><th>RPE</th><th>RIR</th><th>What it feels like</th></tr></thead><tbody>
           <tr><td>10</td><td>0</td><td>Max effort; no additional clean rep possible.</td></tr>
@@ -627,26 +627,26 @@ document.documentElement.setAttribute("data-gate-identity",m);})();
         <details class="editor-section" open>
           <summary>1 · How the week went</summary>
           <div class="editor-section-body"><div class="compact-grid">
-          <div class="compact-field weekly-checkin-field"><label for="checkInAdherence">Planned workouts completed</label><select id="checkInAdherence"><option value="100">All</option><option value="75">Most</option><option value="50">About half</option><option value="25">One or very few</option><option value="0">None</option></select></div>
-          <div class="compact-field weekly-checkin-field"><label for="checkInSleep">Sleep quality</label><select id="checkInSleep"><option value="1">1 · Very poor</option><option value="2">2 · Poor</option><option value="3" selected>3 · Average</option><option value="4">4 · Good</option><option value="5">5 · Excellent</option></select></div>
-          <div class="compact-field weekly-checkin-field"><label for="checkInStress">Life stress</label><select id="checkInStress"><option value="1">1 · Low</option><option value="2">2 · Light</option><option value="3" selected>3 · Moderate</option><option value="4">4 · High</option><option value="5">5 · Extreme</option></select></div>
-          <div class="compact-field weekly-checkin-field"><label for="checkInSoreness">Soreness</label><select id="checkInSoreness"><option value="1">1 · None</option><option value="2">2 · Mild</option><option value="3" selected>3 · Moderate</option><option value="4">4 · High</option><option value="5">5 · Severe</option></select></div>
-          <div class="compact-field weekly-checkin-field"><label for="checkInEnergy">Energy</label><select id="checkInEnergy"><option value="1">1 · Very low</option><option value="2">2 · Low</option><option value="3" selected>3 · Average</option><option value="4">4 · Good</option><option value="5">5 · High</option></select></div>
-          <div class="compact-field weekly-checkin-field"><label for="checkInConfidence">Training confidence</label><select id="checkInConfidence"><option value="1">1 · Very low</option><option value="2">2 · Low</option><option value="3" selected>3 · Steady</option><option value="4">4 · Confident</option><option value="5">5 · Very confident</option></select></div>
-          <div class="compact-field weekly-checkin-field"><label for="checkInMotivation">Motivation</label><select id="checkInMotivation"><option value="1">1 · Very low</option><option value="2">2 · Low</option><option value="3" selected>3 · Average</option><option value="4">4 · Strong</option><option value="5">5 · Very strong</option></select></div>
+          <div class="compact-field weekly-checkin-field"><label for="checkInAdherence">Planned workouts completed</label><select id="checkInAdherence"><option value="" selected>Not answered yet</option><option value="100">All</option><option value="75">Most</option><option value="50">About half</option><option value="25">One or very few</option><option value="0">None</option></select></div>
+          <div class="compact-field weekly-checkin-field"><label for="checkInSleep">Sleep quality</label><select id="checkInSleep"><option value="" selected>Not answered yet</option><option value="1">1 · Very poor</option><option value="2">2 · Poor</option><option value="3">3 · Average</option><option value="4">4 · Good</option><option value="5">5 · Excellent</option></select></div>
+          <div class="compact-field weekly-checkin-field"><label for="checkInStress">Life stress</label><select id="checkInStress"><option value="" selected>Not answered yet</option><option value="1">1 · Low</option><option value="2">2 · Light</option><option value="3">3 · Moderate</option><option value="4">4 · High</option><option value="5">5 · Extreme</option></select></div>
+          <div class="compact-field weekly-checkin-field"><label for="checkInSoreness">Soreness</label><select id="checkInSoreness"><option value="" selected>Not answered yet</option><option value="1">1 · None</option><option value="2">2 · Mild</option><option value="3">3 · Moderate</option><option value="4">4 · High</option><option value="5">5 · Severe</option></select></div>
+          <div class="compact-field weekly-checkin-field"><label for="checkInEnergy">Energy</label><select id="checkInEnergy"><option value="" selected>Not answered yet</option><option value="1">1 · Very low</option><option value="2">2 · Low</option><option value="3">3 · Average</option><option value="4">4 · Good</option><option value="5">5 · High</option></select></div>
+          <div class="compact-field weekly-checkin-field"><label for="checkInConfidence">Training confidence</label><select id="checkInConfidence"><option value="" selected>Not answered yet</option><option value="1">1 · Very low</option><option value="2">2 · Low</option><option value="3">3 · Steady</option><option value="4">4 · Confident</option><option value="5">5 · Very confident</option></select></div>
+          <div class="compact-field weekly-checkin-field"><label for="checkInMotivation">Motivation</label><select id="checkInMotivation"><option value="" selected>Not answered yet</option><option value="1">1 · Very low</option><option value="2">2 · Low</option><option value="3">3 · Average</option><option value="4">4 · Strong</option><option value="5">5 · Very strong</option></select></div>
           </div></div>
         </details>
-        <details class="editor-section">
+        <details class="editor-section" open>
           <summary>2 · Pain, and how it felt</summary>
           <div class="editor-section-body"><div class="compact-grid">
-          <div class="compact-field"><label for="checkInPain" id="checkInPainLabel">Pain this week</label><select id="checkInPain" onchange="updateCheckInPainFields()"><option value="0">Green · No pain</option><option value="1">Yellow · Mild awareness; movement normal</option><option value="2">Orange · Changed technique, range, or balance</option><option value="3">Red · Severe, sharp, or worsening</option></select></div>
+          <div class="compact-field"><label for="checkInPain" id="checkInPainLabel">Pain this week</label><select id="checkInPain" onchange="updateCheckInPainFields()"><option value="" selected>Not answered yet</option><option value="0">Green · No pain</option><option value="1">Yellow · Mild awareness; movement normal</option><option value="2">Orange · Changed technique, range, or balance</option><option value="3">Red · Severe, sharp, or worsening</option></select></div>
           <div class="compact-field review-safety" id="checkInPainAreaField" hidden><label for="checkInPainArea">Where?</label><select id="checkInPainArea"></select></div>
           <div class="compact-field review-safety" id="checkInPainMovementField" hidden><label for="checkInPainMovement">Did it change movement?</label><select id="checkInPainMovement" onchange="syncCheckInPainLevel()"><option value="no">No</option><option value="yes">Yes — technique, range, balance, or training changed</option></select></div>
           <div class="starter-review-fields compact-grid weekly-checkin-field" id="checkInStarterFields">
             <p>This first-week review checks whether the starter plan is understandable, appropriately difficult, and realistic for your schedule before Week 2 repeats it.</p>
-            <div class="compact-field"><label for="checkInWorkoutFit">Workout difficulty fit</label><select id="checkInWorkoutFit"><option value="too_easy">Too easy</option><option value="right" selected>About right</option><option value="too_hard">Too hard</option></select></div>
-            <div class="compact-field"><label for="checkInExerciseClarity">Exercise clarity</label><select id="checkInExerciseClarity"><option value="clear" selected>Clear and comfortable</option><option value="mostly_clear">Mostly clear</option><option value="need_help">I need coaching help</option></select></div>
-            <div class="compact-field"><label for="checkInSessionFit">Session length fit</label><select id="checkInSessionFit"><option value="too_short">Too short</option><option value="right" selected>Fit my schedule</option><option value="too_long">Too long</option></select></div>
+            <div class="compact-field"><label for="checkInWorkoutFit">Workout difficulty fit</label><select id="checkInWorkoutFit"><option value="" selected>Not answered yet</option><option value="too_easy">Too easy</option><option value="right">About right</option><option value="too_hard">Too hard</option></select></div>
+            <div class="compact-field"><label for="checkInExerciseClarity">Exercise clarity</label><select id="checkInExerciseClarity"><option value="" selected>Not answered yet</option><option value="clear">Clear and comfortable</option><option value="mostly_clear">Mostly clear</option><option value="need_help">I need coaching help</option></select></div>
+            <div class="compact-field"><label for="checkInSessionFit">Session length fit</label><select id="checkInSessionFit"><option value="" selected>Not answered yet</option><option value="too_short">Too short</option><option value="right">Fit my schedule</option><option value="too_long">Too long</option></select></div>
           </div>
           </div></div>
         </details>
@@ -1294,7 +1294,7 @@ document.documentElement.setAttribute("data-gate-identity",m);})();
       <div class="review-grid">
         <div class="compact-field full"><label for="reviewClient">Client / workout</label><select id="reviewClient"></select></div>
         <div class="compact-field"><label for="reviewDifficulty">Overall difficulty</label><select id="reviewDifficulty"><option value="" selected>Not answered</option><option value="4">4 · Easy</option><option value="5">5 · Comfortable</option><option value="6">6 · Moderate</option><option value="7">7 · Challenging</option><option value="8">8 · Hard</option><option value="9">9 · Very hard</option><option value="10">10 · Maximum</option></select></div>
-        <div class="compact-field"><label for="reviewPain">Pain or injury?</label><select id="reviewPain" onchange="updateReviewPainFields()"><option value="none">Green · No pain</option><option value="mild">Yellow · Mild awareness; movement normal</option><option value="changed">Orange · Changed technique, range, or balance</option><option value="stopped">Red · Severe, sharp, or worsening</option></select></div>
+        <div class="compact-field"><label for="reviewPain">Pain or injury?</label><select id="reviewPain" onchange="updateReviewPainFields()"><option value="" selected>Not answered yet</option><option value="none">Green · No pain</option><option value="mild">Yellow · Mild awareness; movement normal</option><option value="changed">Orange · Changed technique, range, or balance</option><option value="stopped">Red · Severe, sharp, or worsening</option></select></div>
         <div class="compact-field review-safety" id="reviewInjuryAreaField" hidden><label for="reviewInjuryArea">Body area</label><select id="reviewInjuryArea"></select></div>
         <div class="compact-field review-safety" id="reviewMovementChangedField" hidden><label for="reviewMovementChanged">Did it change movement?</label><select id="reviewMovementChanged" onchange="syncReviewPainLevel()"><option value="no">No</option><option value="yes">Yes — technique, range, or balance changed</option></select></div>
         <div class="compact-field review-safety" id="reviewPainScoreField" hidden><label for="reviewPainScore">0–10 rating <span style="font-weight:400">(optional)</span></label><input id="reviewPainScore" type="number" min="0" max="10" step="1" placeholder="Optional"></div>
@@ -1397,36 +1397,36 @@ document.documentElement.setAttribute("data-gate-identity",m);})();
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.9"></script>
-<script src="cloud-sync.js?v=20261207-v193-front-door"></script>
-<script src="js/engine/exercise-library.js?v=20261207-v193-front-door"></script>
-<script src="js/engine/session-engine.js?v=20261207-v193-front-door"></script>
-<script src="js/engine/session-builders.js?v=20261207-v193-front-door"></script>
-<script src="js/engine/personalization.js?v=20261207-v193-front-door"></script>
-<script src="js/engine/booking-import.js?v=20261207-v193-front-door"></script>
-<script src="js/app/navigation.js?v=20261207-v193-front-door"></script>
-<script src="js/app/program-app.js?v=20261207-v193-front-door"></script>
-<script src="js/app/forms.js?v=20261207-v193-front-door"></script>
-<script src="js/engine/generation.js?v=20261207-v193-front-door"></script>
-<script src="js/app/rendering.js?v=20261207-v193-front-door"></script>
-<script src="js/app/calculations-timers.js?v=20261207-v193-front-door"></script>
-<script src="js/engine/multiweek-programs.js?v=20261207-v193-front-door"></script>
-<script src="js/app/readiness-progress.js?v=20261207-v193-front-door"></script>
-<script src="js/app/client-consultation.js?v=20261207-v193-front-door"></script>
-<script src="js/trainer/trainer-hub.js?v=20261207-v193-front-door"></script>
-<script src="js/app/branch-identity.js?v=20261207-v193-front-door"></script>
-<script src="js/trainer/coaching-support.js?v=20261207-v193-front-door"></script>
-<script src="js/app/role-governance.js?v=20261207-v193-front-door"></script>
-<script src="js/app/action-calendar.js?v=20261207-v193-front-door"></script>
-<script src="js/app/workout-feedback-reports.js?v=20261207-v193-front-door"></script>
-<script src="js/app/booking-import-ui.js?v=20261207-v193-front-door"></script>
-<script src="js/app/trainer-audits.js?v=20261207-v193-front-door"></script>
-<script src="js/app/area-art.js?v=20261207-v193-front-door"></script>
-<script src="js/app/training-locations.js?v=20261207-v193-front-door"></script>
-<script src="js/app/branch-switcher.js?v=20261207-v193-front-door"></script>
-<script src="js/app/work-areas.js?v=20261207-v193-front-door"></script>
-<script src="js/app/area-tools.js?v=20261207-v193-front-door"></script>
-<script src="js/app/walkthrough.js?v=20261207-v193-front-door"></script>
-<script src="js/app/intro-video.js?v=20261207-v193-front-door"></script>
-<script src="js/init.js?v=20261207-v193-front-door"></script>
+<script src="cloud-sync.js?v=20261208-v198-client-ux-fixes"></script>
+<script src="js/engine/exercise-library.js?v=20261208-v198-client-ux-fixes"></script>
+<script src="js/engine/session-engine.js?v=20261208-v198-client-ux-fixes"></script>
+<script src="js/engine/session-builders.js?v=20261208-v198-client-ux-fixes"></script>
+<script src="js/engine/personalization.js?v=20261208-v198-client-ux-fixes"></script>
+<script src="js/engine/booking-import.js?v=20261208-v198-client-ux-fixes"></script>
+<script src="js/app/navigation.js?v=20261208-v198-client-ux-fixes"></script>
+<script src="js/app/program-app.js?v=20261208-v198-client-ux-fixes"></script>
+<script src="js/app/forms.js?v=20261208-v198-client-ux-fixes"></script>
+<script src="js/engine/generation.js?v=20261208-v198-client-ux-fixes"></script>
+<script src="js/app/rendering.js?v=20261208-v198-client-ux-fixes"></script>
+<script src="js/app/calculations-timers.js?v=20261208-v198-client-ux-fixes"></script>
+<script src="js/engine/multiweek-programs.js?v=20261208-v198-client-ux-fixes"></script>
+<script src="js/app/readiness-progress.js?v=20261208-v198-client-ux-fixes"></script>
+<script src="js/app/client-consultation.js?v=20261208-v198-client-ux-fixes"></script>
+<script src="js/trainer/trainer-hub.js?v=20261208-v198-client-ux-fixes"></script>
+<script src="js/app/branch-identity.js?v=20261208-v198-client-ux-fixes"></script>
+<script src="js/trainer/coaching-support.js?v=20261208-v198-client-ux-fixes"></script>
+<script src="js/app/role-governance.js?v=20261208-v198-client-ux-fixes"></script>
+<script src="js/app/action-calendar.js?v=20261208-v198-client-ux-fixes"></script>
+<script src="js/app/workout-feedback-reports.js?v=20261208-v198-client-ux-fixes"></script>
+<script src="js/app/booking-import-ui.js?v=20261208-v198-client-ux-fixes"></script>
+<script src="js/app/trainer-audits.js?v=20261208-v198-client-ux-fixes"></script>
+<script src="js/app/area-art.js?v=20261208-v198-client-ux-fixes"></script>
+<script src="js/app/training-locations.js?v=20261208-v198-client-ux-fixes"></script>
+<script src="js/app/branch-switcher.js?v=20261208-v198-client-ux-fixes"></script>
+<script src="js/app/work-areas.js?v=20261208-v198-client-ux-fixes"></script>
+<script src="js/app/area-tools.js?v=20261208-v198-client-ux-fixes"></script>
+<script src="js/app/walkthrough.js?v=20261208-v198-client-ux-fixes"></script>
+<script src="js/app/intro-video.js?v=20261208-v198-client-ux-fixes"></script>
+<script src="js/init.js?v=20261208-v198-client-ux-fixes"></script>
 </body>
 </html>
