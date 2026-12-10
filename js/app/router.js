@@ -44,7 +44,7 @@ const ROUTE_COACH_ALIASES = Object.freeze({
 });
 const ROUTE_COACH_KEYS = Object.freeze(["access","actions","approvals","archive","areas","assessments",
   "audits","builder","calendar","clients","dashboard","files","hours","library","messages",
-  "programming","reports","saved","settings","team","tools"]);
+  "planner","programming","reports","saved","settings","team","tools"]);
 /* Focus mode and a five-step wizard both start at the top, every time. */
 const ROUTE_SCROLL_TOP_VIEWS = Object.freeze(["active-workout","client-consultation"]);
 const VIEW_ROUTES = Object.freeze(Object.keys(ROUTE_VIEWS).reduce((map,path) => {

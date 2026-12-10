@@ -1340,9 +1340,11 @@ function installCoachMessageSearch() {
 function renderCoachModule(destination) {
   const title = byId('coachModuleTitle'), eyebrow = byId('coachModuleEyebrow'), copy = byId('coachModuleCopy'), out = byId('coachModuleContent'); if (!title || !out) return;
   const details = {
-    calendar:['Calendar','Schedule coaching work without mixing it into client messages.'],messages:['Messages','Review direct questions separately from workout feedback, check-ins, and program decisions.'],library:['Exercise Library','Search the gym-approved movement bank and review substitution rules.'],saved:['Saved workouts','Workouts you kept for reuse, and the ones you suggested to a client.'],approvals:['Approvals & Requests','Owners decide restricted changes; trainers can submit and track requests.'],access:['Trainer Access','Owner-only staff approval, deactivation, and access history.'],settings:['Settings','Manage identity, workspace behavior, account safety, and owner-controlled data tools.']
+    calendar:['Calendar','Schedule coaching work without mixing it into client messages.'],messages:['Messages','Review direct questions separately from workout feedback, check-ins, and program decisions.'],library:['Exercise Library','Search the gym-approved movement bank and review substitution rules.'],saved:['Saved workouts','Workouts you kept for reuse, and the ones you suggested to a client.'],approvals:['Approvals & Requests','Owners decide restricted changes; trainers can submit and track requests.'],access:['Trainer Access','Owner-only staff approval, deactivation, and access history.'],settings:['Settings','Manage identity, workspace behavior, account safety, and owner-controlled data tools.'],
+    planner:['Week planner','See every client\u2019s week at once, move sessions between days, and spot who has nothing booked.'],
   }[destination] || ['Coach workspace','Open the coaching capability you need.']; title.textContent = details[0]; eyebrow.textContent = 'Coach workspace'; copy.textContent = details[1];
   if (destination === 'approvals') { renderOwnerApprovalsModule(); return; }
+  if (destination === 'planner') { if (typeof renderWeekPlanner === 'function') renderWeekPlanner(); return; }
   if (destination === 'calendar') {
     // Superseded by renderCoachCalendarModule() in action-calendar.js, which intercepts
     // this destination before the router runs. Kept as an explicit no-op so the branch

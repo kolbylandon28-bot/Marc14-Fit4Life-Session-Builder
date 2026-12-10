@@ -624,14 +624,14 @@ function navKeyAllowedHere(navKey) {
 const COACH_NAV_GROUPS = [
   ["My area", ["area-home"], "\u25F1"],
   ["Today", ["dashboard", "actions", "messages"], "\u2302"],
-  ["Calendar", ["calendar"], "\u25A6"],
+  ["Calendar", ["calendar", "planner"], "\u25A6"],
   ["Clients", ["clients", "assessments", "reports"], "\u25CF"],
   ["Workouts", ["builder", "programming", "saved", "library", "tools"], "\u25A4"],
   ["Managing", ["team", "areas", "audits", "access", "approvals", "hours", "files", "archive", "settings"], "\u2699"]
 ];
 /* Anything that needs a client is coaching, so a shift area never shows it. */
 const COACHING_NAV_KEYS = ["dashboard", "actions", "messages", "calendar", "clients", "assessments",
-  "reports", "builder", "programming", "saved", "library", "tools", "team"];
+  "reports", "builder", "programming", "saved", "library", "tools", "team", "planner"];
 /* The rota is about who is working, so it belongs to every area, not only coaching ones. */
 const navGroupFor = (key) => (COACH_NAV_GROUPS.find(([, keys]) => keys.includes(key)) || [])[0] || "";
 let openNavGroup = "";

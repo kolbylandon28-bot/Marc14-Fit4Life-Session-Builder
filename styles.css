@@ -2482,3 +2482,51 @@ body:not(.coach-shell-on) .phone-only-help.show{display:inline-flex!important;al
 .calendar-daycol-body{cursor:copy}
 .calendar-sync-warning{margin:8px 0 0;padding:9px 12px;border:1px solid var(--warn,#E2A33C);border-radius:9px;background:color-mix(in srgb,var(--warn,#E2A33C) 10%,transparent);color:var(--warn,#E2A33C);font-size:12.5px;line-height:1.5}
 .archive-reason{display:block;margin-top:5px;font-size:12.5px;line-height:1.5;color:var(--text-dim);font-style:italic}
+
+  /* ---------- WEEK PLANNER ----------
+     Trainer density, same tokens as everywhere else. 44px targets per WCAG 2.5.5;
+     the 56-64px floor is a mid-set rule and does not apply here. */
+  .planner-card{display:grid;gap:12px}
+  .planner-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .planner-head .small-btn{min-height:44px;min-width:44px}
+  .planner-range{margin-right:auto;min-width:0}
+  .planner-range b{display:block;font:700 15px var(--display);letter-spacing:.04em;color:var(--text)}
+  .planner-range span{display:block;margin-top:2px;font-size:11px;color:var(--text-faint)}
+  .planner-grid{overflow-x:auto;display:grid;gap:4px;padding-bottom:4px}
+  .planner-row{display:grid;grid-template-columns:132px repeat(6,minmax(84px,1fr));gap:4px;align-items:stretch;min-width:620px}
+  .planner-row-head .planner-col{display:flex;flex-direction:column;align-items:center;justify-content:center;
+    padding:5px 2px;font:700 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--text-faint)}
+  .planner-row-head .planner-col i{font-style:normal;margin-top:2px;font-size:13px;color:var(--text-dim)}
+  .planner-name{display:flex;align-items:center;padding:7px 10px;border-radius:7px;background:var(--slate-1);
+    border:1px solid var(--line);font:600 12px var(--body);color:var(--text);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:sticky;left:0;z-index:2}
+  .planner-row.is-gap .planner-name{border-color:var(--warn-line);background:var(--warn-bg);color:var(--warn)}
+  .planner-cell{min-height:44px;border-radius:7px;border:1px solid var(--line);background:var(--slate-0);
+    color:var(--text-dim);font:600 10px var(--body);letter-spacing:.02em;padding:5px 6px;
+    display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.25;
+    overflow:hidden;transition:border-color .14s,background .14s}
+  .planner-cell.is-empty{color:var(--text-faint);font-size:15px;border-style:dashed}
+  .planner-cell.is-empty:hover{border-color:var(--blue);color:var(--blue-bright)}
+  .planner-cell.has{background:var(--blue-glow);border-color:color-mix(in srgb,var(--blue-bright) 42%,transparent);color:var(--text)}
+  .planner-cell.has:hover{border-color:var(--blue-bright)}
+  .planner-cell.sel{background:var(--blue);border-color:var(--blue-bright);color:var(--on-brand,#fff);
+    box-shadow:inset 0 0 0 1px var(--blue-bright)}
+  .planner-cell.st-completed,.planner-cell.st-reviewed{background:var(--slate-2);border-color:var(--line-bright);color:var(--text-faint)}
+  .planner-cell.st-in_progress{border-color:var(--warn-line);background:var(--warn-bg);color:var(--warn)}
+  /* Selection outranks status, whatever the status is. */
+  .planner-cell.sel,.planner-cell.st-completed.sel,.planner-cell.st-reviewed.sel,.planner-cell.st-in_progress.sel{
+    background:var(--blue);border-color:var(--blue-bright);color:var(--on-brand,#fff);
+    box-shadow:inset 0 0 0 1px var(--blue-bright)}
+  .planner-slot{display:grid;gap:3px;align-content:start;min-width:0}
+  .planner-slot .planner-cell{width:100%}
+  .planner-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border-radius:9px;
+    border:1px solid var(--line-bright);background:var(--slate-2)}
+  .planner-bar.is-idle{border-style:dashed;border-color:var(--line);background:transparent;color:var(--text-faint);font-size:12px}
+  .planner-bar b{font:700 13px var(--body);color:var(--text)}
+  .planner-bar .small-btn{min-height:44px}
+  .planner-move-label{font:700 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--text-faint);margin-left:4px}
+  @media(max-width:620px){
+    .planner-row{grid-template-columns:104px repeat(6,minmax(66px,1fr));min-width:536px}
+    .planner-bar{gap:6px}
+    .planner-move-label{width:100%;margin:0}
+  }

@@ -1,6 +1,6 @@
-const CACHE_NAME = "fit4life-shell-2026-12-09-v203-tier1-legibility";
+const CACHE_NAME = "fit4life-shell-2026-12-09-v204-week-planner";
 const SUPABASE_SDK = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.9";
-const ASSET_VERSION = "20261209-v203-tier1-legibility";
+const ASSET_VERSION = "20261209-v204-week-planner";
 const SHELL = [
   "/",
   "/index.html",
@@ -37,6 +37,7 @@ const SHELL = [
   "/js/app/readiness-progress.js?v=" + ASSET_VERSION,
   "/js/trainer/trainer-hub.js?v=" + ASSET_VERSION,
   "/js/trainer/coaching-support.js?v=" + ASSET_VERSION,
+  "/js/trainer/week-planner.js?v=" + ASSET_VERSION,
   "/js/app/booking-import-ui.js?v=" + ASSET_VERSION,
   "/js/app/intro-video.js?v=" + ASSET_VERSION,
   "/js/init.js?v=" + ASSET_VERSION,
