@@ -1,6 +1,6 @@
-const CACHE_NAME = "fit4life-shell-2026-12-09-v204-week-planner";
+const CACHE_NAME = "fit4life-shell-2026-12-10-v205-branch-switcher-fix";
 const SUPABASE_SDK = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.9";
-const ASSET_VERSION = "20261209-v204-week-planner";
+const ASSET_VERSION = "20261210-v205-branch-switcher-fix";
 const SHELL = [
   "/",
   "/index.html",

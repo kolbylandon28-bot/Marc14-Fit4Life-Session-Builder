@@ -124,11 +124,13 @@ if (typeof window !== "undefined" && window.addEventListener) {
 }
 
 if (typeof document !== "undefined" && document.addEventListener) {
+  /* Capture phase: syncBranchSwitcher rewrites the button, detaching event.target, so a
+     bubble-phase contains() check reads false and closes what the same click just opened. */
   document.addEventListener("click", (event) => {
     if (!branchSwitcherOpen) return;
     const host = byId("branchSwitcher");
     if (host && !host.contains(event.target)) { branchSwitcherOpen = false; syncBranchSwitcher(); }
-  });
+  }, true);
 }
 
 if (typeof module !== "undefined" && module.exports) {
