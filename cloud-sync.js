@@ -546,6 +546,7 @@
       rememberPortalSlug("");
       // Repaint now; loadOrganizationSettings is a round trip away and returns null on error.
       try { if (typeof applyGymBrand === "function") applyGymBrand(); } catch (_) {}
+      try { syncMicrosoftSignInButton(); } catch (_) {}
     }
     if (portalOrganizationSlug) window.fit4lifeCloudOrganizationSlug = portalOrganizationSlug;
     publishCloudIdentity();
@@ -2367,6 +2368,37 @@
       if (typeof show === "function") show("trainer-menu");
     }
   }
+
+  /* Microsoft sign-in. Off unless a branch sets microsoft_signin in its own config, so
+     shipping this changes nothing for any branch that has not asked for it. An account that
+     signs in and holds no membership falls into the registration_requests queue a trainer
+     already approves from - deliberately no second way into a client list. */
+  function branchOffersMicrosoftSignIn() {
+    const config = window.fit4lifeOrgConfig;
+    return Boolean(config && typeof config === "object" && config.microsoft_signin === true);
+  }
+
+  window.fit4lifeCloudSignInWithMicrosoft = async function fit4lifeCloudSignInWithMicrosoft() {
+    if (!cloudClient) { authMessage("The cloud connection is not ready yet.", true); return false; }
+    if (!branchOffersMicrosoftSignIn()) { authMessage("This branch does not use Microsoft sign-in.", true); return false; }
+    try {
+      const response = await cloudClient.auth.signInWithOAuth({
+        provider: "azure",
+        options: { redirectTo: authRedirectUrl(), scopes: "openid email profile" }
+      });
+      if (response && response.error) { authMessage(response.error.message, true); return false; }
+      return true;
+    } catch (error) {
+      authMessage(String((error && error.message) || error), true);
+      return false;
+    }
+  };
+
+  function syncMicrosoftSignInButton() {
+    const button = document.getElementById("cloudAuthMicrosoft");
+    if (button) button.hidden = !branchOffersMicrosoftSignIn();
+  }
+  window.fit4lifeCloudSyncMicrosoftButton = syncMicrosoftSignInButton;
 
   window.fit4lifeCloudSignIn = async function fit4lifeCloudSignIn() {
     if (!cloudClient) {

@@ -2530,3 +2530,16 @@ body:not(.coach-shell-on) .phone-only-help.show{display:inline-flex!important;al
     .planner-bar{gap:6px}
     .planner-move-label{width:100%;margin:0}
   }
+
+.cloud-auth-federated{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;margin-top:10px;min-height:var(--tap,44px);padding:11px 14px;border:1px solid var(--line);border-radius:10px;background:var(--slate-2);color:var(--text);font:600 15px var(--sans);cursor:pointer}
+.cloud-auth-federated:hover{border-color:color-mix(in srgb,var(--blue) 55%,var(--line))}
+.cloud-auth-federated[hidden]{display:none}
+
+/* Wide screens: the card sits to the right so the mark is not hidden behind it. Below this the
+   two cannot sit side by side without crowding, so the centred layout stays. */
+@media(min-width:1100px){
+  .cloud-auth-gate{justify-content:flex-end;padding-right:clamp(34px,6vw,110px)}
+  .cloud-auth-card{margin-block:auto;margin-inline:0}
+  .cloud-auth-wash{left:30%;top:50%;width:min(700px,40vw);opacity:.72}
+  .cloud-auth-gate::before,.cloud-auth-gate::after{left:30%;font-size:clamp(120px,15vw,250px)}
+}

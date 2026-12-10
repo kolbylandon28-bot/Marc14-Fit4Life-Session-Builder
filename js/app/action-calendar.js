@@ -1160,7 +1160,37 @@ function calendarBandsHtml(dateKey, events) {
     + volunteers.map((span) => band(span, "volunteer", "Volunteers in")).join("");
 }
 
-function calendarPlacedEventHtml(event) {
+/* Events sharing an hour must sit side by side. Without a column for each, every block is drawn
+   at the same coordinates and the last one painted hides the rest outright: a double-booked 06:00
+   shows one client, and the others cannot be seen or clicked at all. */
+function calendarLayoutColumns(events) {
+  const spans = (events || []).map((event) => {
+    const start = calendarMinutes(event.startTime), end = calendarMinutes(event.endTime);
+    return { event, start, end: end != null && end > start ? end : start + 60 };
+  }).sort((a, b) => a.start - b.start || a.end - b.end);
+  const out = [];
+  let cluster = [], clusterEnd = -1;
+  const flush = () => {
+    if (!cluster.length) return;
+    const ends = [];
+    cluster.forEach((span) => {
+      let index = ends.findIndex((free) => free <= span.start);
+      if (index < 0) { ends.push(span.end); index = ends.length - 1; } else ends[index] = span.end;
+      span.col = index;
+    });
+    cluster.forEach((span) => out.push({ event: span.event, col: span.col, cols: ends.length }));
+    cluster = []; clusterEnd = -1;
+  };
+  spans.forEach((span) => {
+    if (cluster.length && span.start >= clusterEnd) flush();
+    cluster.push(span);
+    clusterEnd = Math.max(clusterEnd, span.end);
+  });
+  flush();
+  return out;
+}
+
+function calendarPlacedEventHtml(event, layout) {
   const start = calendarMinutes(event.startTime);
   const end = calendarMinutes(event.endTime);
   const top = ((start - CALENDAR_GRID_START_HOUR * 60) / 60) * CALENDAR_PIXELS_PER_HOUR;
@@ -1168,11 +1198,15 @@ function calendarPlacedEventHtml(event) {
   const minutes = end != null && end > start ? end - start : 60;
   const height = Math.max(22, (minutes / 60) * CALENDAR_PIXELS_PER_HOUR);
   const tier = typeof calendarTier === "function" ? calendarTier(loadProfiles().find((p) => p.id === event.profileId)) : "unset";
+  const cols = layout && layout.cols > 1 ? layout.cols : 1, col = layout && layout.col || 0;
+  const place = cols > 1
+    ? "left:" + (col * (100 / cols)).toFixed(2) + "%;width:calc(" + (100 / cols).toFixed(2) + "% - 4px);right:auto;"
+    : "";
   // The type decides the colour, and every block says what it is in words too, because a
   // trainer who cannot tell the green from the red still has to read the schedule.
   const typeLabel = CALENDAR_TYPE_LABELS[event.type] || "";
   return '<button class="calendar-slot kind-' + escapeHtml(event.type || "event") + ' tier-' + escapeHtml(tier) + ' status-' + escapeHtml(event.status || "scheduled")
-    + '" style="top:' + top.toFixed(1) + 'px;height:' + height.toFixed(1) + 'px" data-calendar-open="' + escapeHtml(event.id) + '"'
+    + '" style="' + place + 'top:' + top.toFixed(1) + 'px;height:' + height.toFixed(1) + 'px" data-calendar-open="' + escapeHtml(event.id) + '"'
     + ' title="' + escapeHtml((event.client || event.title) + " \u00b7 " + typeLabel + " \u00b7 " + (event.startTime || "")) + '">'
     + (event.type === "closure" ? '<b class="closed-stamp">CLOSED</b>' : '<b>' + escapeHtml(event.client || event.title) + '</b>')
     + '<small>' + escapeHtml(event.startTime || "") + (typeLabel ? " \u00b7 " + typeLabel : "")
@@ -1192,10 +1226,12 @@ function calendarDayColumnHtml(dateKey, events, label, options) {
   const chips = untimed.map((event) => '<span class="calendar-allday type-' + escapeHtml(event.type) + '" title="'
     + escapeHtml(event.title || "") + '">' + escapeHtml(event.title || "Workout") + '</span>').join("");
   return '<div class="calendar-daycol">' + (label ? '<div class="calendar-daycol-head">' + label + '</div>' : '')
-    + (settings.allDayRow ? '<div class="calendar-allday-row">' + chips + '</div>' : '')
+    /* Opt-out, not opt-in: a caller that forgets this silently drops every dated-but-untimed
+       workout, which is what the trainer week and day views were doing. */
+    + (settings.allDayRow !== false && chips ? '<div class="calendar-allday-row">' + chips + '</div>' : '')
     + '<div class="calendar-daycol-body" style="height:' + height + 'px" data-calendar-day="' + escapeHtml(dateKey) + '">'
     + calendarBandsHtml(dateKey, events)
-    + timed.map(calendarPlacedEventHtml).join("")
+    + calendarLayoutColumns(timed).map((item) => calendarPlacedEventHtml(item.event, item)).join("")
     + (pool.length ? "" : '<span class="calendar-daycol-empty">' + escapeHtml(settings.emptyLabel || "Nobody booked") + '</span>') + '</div></div>';
 }
 
@@ -1366,6 +1402,8 @@ const calendarHhMm = (minutes) => String(Math.floor(minutes / 60)).padStart(2, "
 
 function calendarCanEdit(event) {
   if (!event) return false;
+  /* Imported from the volunteer sheet. Nothing here owns it, so dragging could never save. */
+  if (event.source === "volunteer-sheet") return false;
   if (typeof fit4lifeCan !== "function") return false;
   if (event.type === "shift") return fit4lifeCan("shifts.edit.any", event.areaKey);
   if (event.source === "area-event") return fit4lifeCan("shifts.create", event.areaKey);
@@ -1384,6 +1422,16 @@ async function calendarPersistTimes(event, startMinutes, endMinutes) {
       iso(startMinutes), iso(endMinutes), event.notes || "", event.sourceId);
     return Boolean(result && result.ok);
   }
+  if (event.source === "calendar") {
+    const events = loadCalendarEvents(), index = events.findIndex((item) => item.id === event.id);
+    if (index < 0) return false;
+    const before = { ...events[index] };
+    events[index] = { ...events[index], startTime: calendarHhMm(startMinutes), endTime: calendarHhMm(endMinutes),
+      updatedAt: new Date().toISOString() };
+    if (!writeLocalArray(CALENDAR_EVENTS_KEY, events, 2000)) return false;
+    appendCalendarAudit(event.id, "Rescheduled", before, events[index], "Moved on the calendar");
+    return true;
+  }
   if (event.source === "area-event" && typeof window.fit4lifeCloudSaveAreaEvent === "function") {
     const result = await window.fit4lifeCloudSaveAreaEvent(event.areaKey, event.title, event.type,
       iso(startMinutes), iso(endMinutes), event.location || "", "", event.trainerId || "", event.trainerName || "",
@@ -1397,6 +1445,16 @@ async function calendarApplyMove(eventId, startMinutes, endMinutes, silent) {
   const event = calendarEventById(eventId);
   if (!event || !calendarCanEdit(event)) { showToast("You cannot change that one"); return false; }
   const was = { start: calendarMinutes(event.startTime), end: calendarMinutes(event.endTime) };
+  /* Rescheduling a client's assigned workout records a reason and who did it. A drag must not
+     slip past that, so it opens the editor at the dragged time instead of saving silently. */
+  if (event.source === "assignment") {
+    renderCoachCalendarModule();
+    openCalendarEventEditor(eventId);
+    const startField = byId("calendarEventStart");
+    if (startField) startField.value = calendarHhMm(startMinutes);
+    showToast("Say why this workout is moving, then save");
+    return false;
+  }
   const ok = await calendarPersistTimes(event, startMinutes, endMinutes);
   if (!ok) { showToast("That could not be saved"); renderCoachCalendarModule(); return false; }
   await calendarReloadSources();
