@@ -506,7 +506,9 @@ function applyBrandWatermark(brand) {
     layer.remove();
   }
 
-  set("--brand-mark", JSON.stringify(mark));
+  const badgeLogo = onPlatform && !ownLogo;
+  set("--brand-mark-image", badgeLogo ? 'url("' + PLATFORM_WATERMARK_IMAGE + '")' : "none");
+  set("--brand-mark", badgeLogo ? '""' : JSON.stringify(mark));
   set("--brand-watermark", image ? '""' : JSON.stringify(shown));
   set("--brand-watermark-size", "clamp(" + Math.round(vw * 5.5) + "px," + vw.toFixed(1) + "vw," + Math.round(vw * 15) + "px)");
   set("--brand-watermark-size-sm", vwSmall.toFixed(1) + "vw");
@@ -554,6 +556,13 @@ function applyGymBrand() {
   document.documentElement.style.setProperty("--on-brand", brandLabelColour(primary, bright));
   document.documentElement.style.setProperty("--blue-glow","color-mix(in srgb," + bright + " 18%, transparent)");
   document.documentElement.style.setProperty("--event-accent",theme.a); document.documentElement.style.setProperty("--event-accent-2",theme.b); document.documentElement.dataset.portalTheme = normalizedPortalTheme(brand.theme);
+  /* One source of truth for "a scene owns the backdrop": the theme's own --theme-scene.
+     Read after the theme attribute lands, so a new scene theme needs no edit here. */
+  try {
+    const sceneValue = getComputedStyle(document.documentElement).getPropertyValue("--theme-scene").trim();
+    if (sceneValue && sceneValue !== "none") document.documentElement.dataset.portalScene = "on";
+    else delete document.documentElement.dataset.portalScene;
+  } catch (_) { delete document.documentElement.dataset.portalScene; }
   const name = document.querySelector && (document.querySelector(".brand-name .grad-text") || document.querySelector(".brand-name")), sub = document.querySelector && document.querySelector(".brand-sub"), auth = document.querySelector && document.querySelector(".cloud-auth-brand"), lockup = document.querySelector && document.querySelector(".granite-logo-main"), lockupWrap = document.querySelector && document.querySelector(".granite-logo-lockup");
   if (name) name.textContent = brand.name || "Training Portal"; if (sub) sub.textContent = brand.sub || "Trainer Tools"; if (lockup) lockup.textContent = brand.name || "Training Portal"; if (lockupWrap) lockupWrap.setAttribute("aria-label",brand.name || "Training Portal");
   /* Gate only. The static markup is the platform's, so leaving it alone is the correct branch-neutral state. */

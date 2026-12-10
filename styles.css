@@ -2,6 +2,7 @@
 
   :root{
     /* poster palette: near-black textured slate + cornflower -> royal blue */
+    --app-bg:#08090C;
     --slate-0:#0C0C0F;
     --slate-1:#131317;
     /* 17 var() refs, never defined - an unresolvable var kills the whole declaration, so
@@ -89,6 +90,23 @@
 @media(max-width:850px){.consultation-head{display:block}.consultation-head>button{margin-top:16px}.consultation-steps button span{display:none}.consultation-steps button{justify-content:center}.consultation-grid{grid-template-columns:1fr}.consultation-option-grid.four,.consultation-option-grid.three{grid-template-columns:repeat(2,minmax(0,1fr))}.consultation-review-row{grid-template-columns:1fr;gap:5px}}
 @media(max-width:520px){.consultation-view{padding:12px 10px 92px}.consultation-shell{padding:15px;border-radius:18px}.consultation-option-grid,.consultation-option-grid.four,.consultation-option-grid.three{grid-template-columns:1fr}.consultation-rpe-row{align-items:flex-start;flex-direction:column}.consultation-actions{justify-content:stretch}.consultation-actions .small-btn{flex:1 1 calc(50% - 8px)}}
 
+/* ---------- LIGHT GROUND ----------
+   Grounds, lines and ink only. Brand accents are set as inline custom properties on
+   <html> by applyGymBrand, so a stylesheet cannot override them - see the handover note.
+   Every pair below was computed, not estimated. */
+html[data-theme="light"]{
+  color-scheme:light;
+  --slate-0:#F6F7F9; --slate-1:#FFFFFF; --slate-2:#EDEFF3; --slate-3:#E0E3E9; --slate-4:#C9CED7;
+  --line:#D6DAE1; --line-bright:#AEB5C0;
+  --panel:var(--slate-1); --surface:var(--slate-0); --panel-strong:var(--slate-3);
+  --text:#14151A;          /* 17.01:1 on surface, 18.23:1 on panel */
+  --text-dim:#4A4F58;      /*  7.68:1 on surface */
+  --text-faint:#5A606A;    /*  5.76:1 on surface, 4.81:1 on slate-3 */
+  --app-bg:#F6F7F9;
+  --warn-bg:rgba(122,91,18,.09); --warn-line:rgba(122,91,18,.3);
+  --shadow:0 1px 2px rgba(16,18,24,.09),0 6px 24px rgba(16,18,24,.07);
+  --shadow-lg:0 12px 48px rgba(16,18,24,.13);
+}
 html[data-portal-theme="halloween"]{--theme-scene:url("theme-assets/halloween-scene.jpg");--theme-scene-opacity:.66;--theme-particle:"✦";--theme-particle-opacity:.52}
 html[data-portal-theme="thanksgiving"]{--theme-scene:url("theme-assets/thanksgiving-scene.jpg");--theme-scene-opacity:.62;--theme-particle:"◆";--theme-particle-opacity:.45}
 html[data-portal-theme="christmas"]{--theme-scene:url("theme-assets/christmas-scene.jpg");--theme-scene-opacity:.64;--theme-particle:"❄";--theme-particle-opacity:.58}
@@ -198,7 +216,7 @@ html[data-portal-theme="independence"]{--theme-scene:url("theme-assets/independe
   html{-webkit-text-size-adjust:100%}
 
   body{
-    background-color:#08090c;
+    background-color:var(--app-bg);
     min-height:100vh;
     color:var(--text);
     font-family:var(--body);
@@ -254,7 +272,16 @@ html[data-portal-theme="independence"]{--theme-scene:url("theme-assets/independe
            drop-shadow(0 0 80px color-mix(in srgb,var(--event-accent) 26%,transparent))
            drop-shadow(0 2px 3px rgba(0,0,0,.85));
   }
-    .brand-watermark-img--ink{filter:grayscale(1) invert(1) contrast(1.15);mix-blend-mode:screen;opacity:var(--brand-watermark-image-opacity,.52)}
+    .brand-watermark-img--ink{filter:grayscale(1) invert(1) contrast(1.6) brightness(1.04);mix-blend-mode:screen;opacity:var(--brand-watermark-image-opacity,.6)}
+  /* A seasonal scene owns the backdrop, so every brand layer steps aside: the image for
+     branches that have one, the two text layers for branches that do not, and the same
+     pair on the signed-out gate. data-portal-scene is set from the computed --theme-scene,
+     so a new scene theme needs no edit here. */
+  html[data-portal-scene="on"] .brand-watermark-img{display:none}
+  html[data-portal-scene="on"] body::before,
+  html[data-portal-scene="on"] body::after,
+  html[data-portal-scene="on"] .cloud-auth-gate::before,
+  html[data-portal-scene="on"] .cloud-auth-gate::after{content:none}
 @media(max-width:720px){.brand-watermark-img{width:var(--brand-watermark-image-width-sm,92vw)}}
 
   .portal-theme-scene{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none;opacity:var(--theme-scene-opacity);transition:opacity .35s ease}
@@ -276,6 +303,8 @@ html[data-portal-theme="independence"]{--theme-scene:url("theme-assets/independe
   .topbar-inner{max-width:1000px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;gap:13px}
   .mark{width:42px;height:42px;border-radius:8px;overflow:hidden;flex:0 0 auto;display:grid;place-items:center;border:1px solid color-mix(in srgb,var(--blue-bright) 32%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 5px 16px rgba(0,0,0,.5);background:linear-gradient(132deg,rgba(255,255,255,.035),transparent 36%),linear-gradient(145deg,#24242a,#0d0d10)}
   .mark img{display:none}
+  .mark{position:relative}
+  .mark::after{content:"";position:absolute;inset:0;background-image:var(--brand-mark-image,none);background-repeat:no-repeat;background-size:63px auto;background-position:-12px 9px;filter:grayscale(1) invert(1) contrast(1.5);mix-blend-mode:screen;pointer-events:none}
   .mark::before{content:var(--brand-mark,"F4L");font:italic 800 16px var(--display);letter-spacing:.01em;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
   .brand-txt{display:flex;flex-direction:column;line-height:1}
   .brand-name{font-family:var(--display);font-style:italic;font-weight:800;font-size:21px;letter-spacing:.02em;text-transform:uppercase;white-space:nowrap}
@@ -404,7 +433,7 @@ html[data-portal-theme="independence"]{--theme-scene:url("theme-assets/independe
   .role-card .tc-icon{width:52px;height:52px;font-size:23px}
   .role-card .tc-title{font-size:30px}
   /* No icon between them, so the absolute tc-tag sits on a long branch name. */
-  .role-card .tc-tag + .tc-title{padding-right:80px}
+  /* UX-003: the reserved gutter is gone with the absolute positioning it worked around. */
   .role-card .role-action{display:inline-flex;margin-top:20px;color:var(--blue-bright);font:600 10px var(--mono);letter-spacing:.12em;text-transform:uppercase}
   .portal-menu-head{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin:8px 0 26px}
   .portal-menu-head h1{font-family:var(--display);font-style:italic;font-weight:800;font-size:clamp(38px,7vw,58px);line-height:.95;text-transform:uppercase}
@@ -422,7 +451,7 @@ html[data-portal-theme="independence"]{--theme-scene:url("theme-assets/independe
   .tool-card.primary .tc-icon{background:var(--grad);color:var(--on-brand,#fff);border-color:transparent;box-shadow:0 4px 16px var(--blue-glow)}
   .tool-card .tc-title{font-family:var(--display);font-style:italic;font-weight:800;font-size:23px;letter-spacing:.01em;text-transform:uppercase;line-height:1}
   .tool-card .tc-desc{margin-top:8px;font-size:13.5px;color:var(--text-faint);line-height:1.5}
-  .tool-card .tc-tag{position:absolute;top:16px;right:16px;font-family:var(--mono);font-size:9.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--text-faint);background:var(--slate-2);border:1px solid var(--line);padding:3px 7px;border-radius:4px}
+  .tool-card .tc-tag{display:inline-block;margin-bottom:9px;align-self:flex-start;font-family:var(--mono);font-size:10px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--text-faint);background:var(--slate-2);border:1px solid var(--line);padding:3px 7px;border-radius:4px}
   .tool-card.live .tc-icon{background:var(--slate-2);color:var(--blue-bright);border-color:var(--blue)}
   .tool-card.live .tc-tag{color:var(--blue-bright);border-color:var(--blue);background:var(--blue-glow)}
 
@@ -445,7 +474,7 @@ html[data-portal-theme="independence"]{--theme-scene:url("theme-assets/independe
   .field-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(178px,1fr));gap:16px}
   .field{display:flex;flex-direction:column}
   .field > label{font-family:var(--mono);font-weight:600;font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--text-faint);margin-bottom:9px}
-  select,input[type=number]{width:100%;padding:12px 13px;font-family:var(--body);font-size:15px;font-weight:500;color:var(--text);background:var(--slate-0);border:1px solid var(--line);border-radius:8px;transition:border-color .14s,box-shadow .14s;-webkit-appearance:none;appearance:none}
+  select,input[type=number]{width:100%;padding:12px 13px;font-family:var(--body);font-size:16px;font-weight:500;color:var(--text);background:var(--slate-0);border:1px solid var(--line);border-radius:8px;transition:border-color .14s,box-shadow .14s;-webkit-appearance:none;appearance:none}
   select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%236E7280' stroke-width='1.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 13px center;padding-right:34px}
   select:focus,input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px var(--blue-glow)}
   select.set{border-color:var(--slate-4)}
@@ -634,22 +663,22 @@ details.audit-area[open]>summary{border-bottom:1px solid var(--line)}
   .ex-log-panel{margin-top:12px;border:1px solid var(--line);background:var(--slate-0);border-radius:10px;padding:12px;display:block}
   .ex-log-panel.bodyweight-log{display:block}
   .ex-log-head{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:7px;border-bottom:1px solid var(--line)}
-  .set-progress{font:600 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--blue-bright)}
-  .last-set{font:500 9px var(--mono);color:var(--text-faint);text-align:right}
+  .set-progress{font:600 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--blue-bright)}
+  .last-set{font:500 11px var(--mono);color:var(--text-faint);text-align:right}
   .ex-log-field{display:flex;flex-direction:column;gap:4px}
-  .ex-log-field label{font-family:var(--mono);font-size:8px;letter-spacing:.1em;text-transform:uppercase;color:var(--text-faint)}
-  .ex-log-field input,.ex-log-field select{min-height:36px;padding:7px 8px;font-size:13px;background:var(--slate-1)}
+  .ex-log-field label{font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--text-faint)}
+  .ex-log-field input,.ex-log-field select{min-height:48px;padding:9px 10px;font-size:19px;font-variant-numeric:tabular-nums slashed-zero;background:var(--slate-1)}
   .load-recommendation{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;align-items:center;margin:10px 0;padding:10px 11px;border:1px solid color-mix(in srgb,var(--blue-bright) 35%,transparent);border-radius:8px;background:var(--blue-glow)}
-  .load-recommendation span{font:600 8px var(--mono);letter-spacing:.11em;text-transform:uppercase;color:var(--blue-bright)}
-  .load-recommendation b{font:700 15px var(--mono);color:var(--text);text-align:right}
-  .load-recommendation small{grid-column:1/-1;font-size:9.5px;color:var(--text-faint);line-height:1.4}
+  .load-recommendation span{font:600 10px var(--mono);letter-spacing:.11em;text-transform:uppercase;color:var(--blue-bright)}
+  .load-recommendation b{font:700 22px var(--mono);font-variant-numeric:tabular-nums slashed-zero;color:var(--text);text-align:right}
+  .load-recommendation small{grid-column:1/-1;font-size:11px;color:var(--text-faint);line-height:1.4}
   .set-log-list{display:grid;gap:7px}
   .set-log-row{display:grid;grid-template-columns:56px minmax(90px,1.05fr) 74px minmax(82px,.8fr) minmax(112px,1fr) auto;gap:7px;align-items:end;padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--slate-1)}
   .set-log-row.bodyweight,.set-log-row.cardio{grid-template-columns:56px minmax(120px,1fr) minmax(120px,1fr) auto}
-  .set-number{align-self:center;font:700 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--blue-bright)}
-  .set-row-status{grid-column:1/-1;font:500 8.5px var(--mono);color:var(--text-faint);min-height:11px}
-  .log-set-btn{border:0;border-radius:6px;background:var(--grad);color:var(--on-brand,#fff);font-family:var(--display);font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:8px 14px;min-height:36px;white-space:nowrap}
-  .log-feedback{grid-column:1/-1;font-family:var(--mono);font-size:9px;color:var(--text-faint);min-height:12px}
+  .set-number{align-self:center;font:700 13px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--blue-bright)}
+  .set-row-status{grid-column:1/-1;font:500 11px var(--mono);color:var(--text-faint);min-height:11px}
+  .log-set-btn{border:0;border-radius:6px;background:var(--grad);color:var(--on-brand,#fff);font-family:var(--display);font-size:15px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:10px 16px;min-height:48px;white-space:nowrap}
+  .log-feedback{grid-column:1/-1;font-family:var(--mono);font-size:11px;color:var(--text-faint);min-height:12px}
   .ex-actions{display:flex;flex-direction:column;border-left:1px solid var(--line)}
   .ex-btn{flex:1;border:none;background:transparent;color:var(--text-faint);width:40px;display:flex;align-items:center;justify-content:center;font-size:15px;transition:background .14s,color .14s}
   .ex-btn:hover{background:var(--slate-3)}
@@ -759,6 +788,10 @@ details.audit-area[open]>summary{border-bottom:1px solid var(--line)}
   input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]):not([type=submit]):not([type=button]):not([type=image]):not([type=reset]),textarea{width:100%;padding:12px 13px;font-family:var(--body);font-size:14px;font-weight:500;color:var(--text);background:var(--slate-0);border:1px solid var(--line);border-radius:8px;color-scheme:dark;transition:border-color .14s,box-shadow .14s}
   textarea{resize:vertical;min-height:76px;line-height:1.45}
   input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]):not([type=submit]):not([type=button]):not([type=image]):not([type=reset]):focus,textarea:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px var(--blue-glow)}
+  /* The global input rule above carries nine :not() clauses. A plain .ex-log-field
+     selector loses to it, which is why the logged weight and reps stayed at 14px.
+     Same chain, one class deeper, so the set fields win without !important. */
+  .ex-log-field input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]):not([type=submit]):not([type=button]):not([type=image]):not([type=reset]){font-size:19px;min-height:48px;padding:9px 10px;font-variant-numeric:tabular-nums slashed-zero}
   .tool-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
   .small-btn{border:1px solid var(--line);background:var(--slate-2);color:var(--text-dim);font-family:var(--display);font-weight:700;font-size:13px;letter-spacing:.06em;text-transform:uppercase;padding:10px 14px;border-radius:7px;min-height:40px}
   .small-btn:hover{border-color:var(--blue);color:var(--text)}
