@@ -1294,8 +1294,10 @@ function calendarIsNarrowViewport() {
 }
 function applyCalendarViewportDefault() {
   if (coachCalendarState.viewChosen) return;
-  if (calendarIsNarrowViewport() && coachCalendarState.view === "week") coachCalendarState.view = "agenda";
-  else if (!calendarIsNarrowViewport() && coachCalendarState.view === "agenda") coachCalendarState.view = "week";
+  /* Day, not agenda: agenda has no time columns, so drag-to-move and drag-to-resize do not
+     exist there. Day is the only single-column view that keeps them. */
+  if (calendarIsNarrowViewport() && ["week","agenda"].includes(coachCalendarState.view)) coachCalendarState.view = "day";
+  else if (!calendarIsNarrowViewport() && ["day","agenda"].includes(coachCalendarState.view)) coachCalendarState.view = "week";
 }
 function renderCoachCalendarModule() {
   const out = byId("coachModuleContent"); if (!out) return;

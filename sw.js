@@ -1,9 +1,9 @@
-const CACHE_NAME = "fit4life-shell-2026-12-10-v206-sw-cache-fix";
-const SUPABASE_SDK = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.9";
-const ASSET_VERSION = "20261210-v206-sw-cache-fix";
+const CACHE_NAME = "fit4life-shell-2026-12-10-v207-selfhost-csp";
+const ASSET_VERSION = "20261210-v207-selfhost-csp";
 const SHELL = [
   "/",
   "/index.html",
+  "/vendor/supabase-js-2.110.9.js?v=" + ASSET_VERSION,
   "/cloud-sync.js?v=" + ASSET_VERSION,
   "/styles.css?v=" + ASSET_VERSION,
   "/js/app/client-consultation.js?v=" + ASSET_VERSION,
@@ -62,7 +62,7 @@ const SHELL = [
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(SHELL).then(() => fetch(SUPABASE_SDK,{mode:"no-cors"}).then((response) => cache.put(SUPABASE_SDK,response)).catch(() => null)))
+      .then((cache) => cache.addAll(SHELL))
       .then(() => self.skipWaiting())
   );
 });
@@ -83,14 +83,6 @@ self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
-  if (request.url === SUPABASE_SDK) {
-    event.respondWith(caches.match(SUPABASE_SDK).then((cached) => cached || fetch(request).then((response) => {
-      const copy = response.clone();
-      caches.open(CACHE_NAME).then((cache) => cache.put(SUPABASE_SDK, copy));
-      return response;
-    })));
-    return;
-  }
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return;
   // Video streams with Range requests; the Cache API cannot store a 206 response.
