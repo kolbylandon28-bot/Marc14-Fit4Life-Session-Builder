@@ -68,8 +68,20 @@ function toggleBranchSwitcher() {
 }
 
 function chooseBranch(id) {
+  /* Close first, and actually repaint: setting the flag alone left the menu sitting open. */
   branchSwitcherOpen = false;
-  if (typeof window.fit4lifeSwitchBranch === "function") window.fit4lifeSwitchBranch(id);
+  syncBranchSwitcher();
+  if (typeof window.fit4lifeSwitchBranch !== "function") return;
+  /* Returns false for the branch already open, so the click is just a close. */
+  if (!window.fit4lifeSwitchBranch(id)) return;
+  /* A switch reloads the page so one branch's cache cannot follow you into another.
+     Say so, or the reload reads as a freeze. */
+  const button = byId("branchSwitcherBtn");
+  if (button) {
+    button.disabled = true;
+    button.innerHTML = '<span class="bs-dot" aria-hidden="true"></span><span class="bs-name">Switching\u2026</span>';
+  }
+  if (typeof showToast === "function") showToast("Switching branch\u2026");
 }
 
 /* The database refused to pick, so the app must not pretend either. Nothing else

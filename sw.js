@@ -1,5 +1,5 @@
-const CACHE_NAME = "fit4life-shell-2026-12-10-v207-selfhost-csp";
-const ASSET_VERSION = "20261210-v207-selfhost-csp";
+const CACHE_NAME = "fit4life-shell-2026-12-10-v210-gate-layout";
+const ASSET_VERSION = "20261210-v210-gate-layout";
 const SHELL = [
   "/",
   "/index.html",
