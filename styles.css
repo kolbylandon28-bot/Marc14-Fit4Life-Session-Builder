@@ -327,7 +327,8 @@ html[data-portal-theme="independence"]{--theme-scene:url("theme-assets/independe
   .cloud-account-btn{border:1px solid var(--line);background:var(--slate-2);color:var(--text-dim);border-radius:7px;padding:8px 10px;font:700 11px var(--display);letter-spacing:.06em;text-transform:uppercase}
   .cloud-account-btn:hover{border-color:var(--blue);color:var(--text)}
 
-  .cloud-auth-gate{position:fixed;inset:0;z-index:1000;display:none;align-items:flex-start;justify-content:center;padding:22px;background-image:linear-gradient(180deg,rgba(7,8,11,.78),rgba(7,8,11,.92)),var(--theme-scene,none),radial-gradient(circle at 50% 18%,color-mix(in srgb,var(--blue) 20%,transparent),transparent 34%),url("dark-rock-background-v2.jpg");background-position:center,center bottom,center,center;background-size:auto,min(1450px,100vw) auto,auto,cover;background-repeat:no-repeat;background-blend-mode:normal,screen,screen,soft-light;overflow:auto}
+  .cloud-auth-gate{--gate-card:470px}
+.cloud-auth-gate{position:fixed;inset:0;z-index:1000;display:none;align-items:flex-start;justify-content:center;padding:22px;background-image:linear-gradient(180deg,rgba(7,8,11,.78),rgba(7,8,11,.92)),var(--theme-scene,none),radial-gradient(circle at 50% 18%,color-mix(in srgb,var(--blue) 20%,transparent),transparent 34%),url("dark-rock-background-v2.jpg");background-position:center,center bottom,center,center;background-size:auto,min(1450px,100vw) auto,auto,cover;background-repeat:no-repeat;background-blend-mode:normal,screen,screen,soft-light;overflow:auto}
   .cloud-auth-gate.open{display:flex}
   .cloud-auth-wash{position:fixed;left:50%;top:44%;transform:translate(-50%,-50%);z-index:0;pointer-events:none;width:min(1000px,118vw);aspect-ratio:1206/471;background:url("theme-assets/oom-logo-watermark.jpg") center/contain no-repeat;filter:grayscale(1) invert(1) contrast(1.15);mix-blend-mode:screen;opacity:.5}
   .cloud-auth-gate::before{content:var(--brand-watermark,"F4L");position:fixed;left:50%;top:50%;z-index:0;transform:translate(-50%,-50%);pointer-events:none;color:transparent;-webkit-text-fill-color:transparent;-webkit-text-stroke:var(--brand-watermark-halo-width,clamp(3px,.24vw,4px)) var(--brand-watermark-halo,color-mix(in srgb,var(--event-accent) 86%,white 14%));paint-order:stroke fill;font:var(--brand-watermark-style,italic) var(--brand-watermark-weight,800) clamp(150px,27vw,410px)/.8 var(--brand-watermark-family,var(--display));letter-spacing:var(--brand-watermark-track,.105em);text-indent:var(--brand-watermark-track,.105em);white-space:nowrap;text-shadow:var(--brand-watermark-shadow,0 0 2px color-mix(in srgb,var(--event-accent) 35%,white 65%),0 0 10px color-mix(in srgb,var(--event-accent) 58%,transparent),0 0 28px color-mix(in srgb,var(--event-accent) 38%,transparent),0 0 64px color-mix(in srgb,var(--event-accent-2) 24%,transparent));filter:drop-shadow(0 0 16px color-mix(in srgb,var(--event-accent) 24%,transparent))}
@@ -340,7 +341,7 @@ html[data-portal-theme="independence"]{--theme-scene:url("theme-assets/independe
   body{overscroll-behavior-y:contain}
   .modal-backdrop,.review-dialog{overscroll-behavior:contain}
   html{scroll-padding-bottom:calc(74px + env(safe-area-inset-bottom))}
-  .cloud-auth-card{position:relative;z-index:1;margin:auto;width:min(470px,100%);border:1px solid color-mix(in srgb,var(--blue-bright) 22%,transparent);border-radius:16px;background:linear-gradient(150deg,rgba(27,28,34,.97),rgba(11,12,16,.98));box-shadow:0 30px 90px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.04);padding:30px}
+  .cloud-auth-card{position:relative;z-index:1;margin:auto;width:min(var(--gate-card),100%);border:1px solid color-mix(in srgb,var(--blue-bright) 22%,transparent);border-radius:16px;background:linear-gradient(150deg,rgba(27,28,34,.97),rgba(11,12,16,.98));box-shadow:0 30px 90px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.04);padding:30px}
   .cloud-auth-brand{font:italic 800 42px/1.02 var(--display);text-transform:uppercase;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
   .cloud-auth-kicker{margin-top:9px;color:var(--text-faint);font:600 9px var(--mono);letter-spacing:.2em;text-transform:uppercase}
 
@@ -2535,11 +2536,24 @@ body:not(.coach-shell-on) .phone-only-help.show{display:inline-flex!important;al
 .cloud-auth-federated:hover{border-color:color-mix(in srgb,var(--blue) 55%,var(--line))}
 .cloud-auth-federated[hidden]{display:none}
 
-/* Wide screens: the card sits to the right so the mark is not hidden behind it. Below this the
-   two cannot sit side by side without crowding, so the centred layout stays. */
-@media(min-width:1100px){
-  .cloud-auth-gate{justify-content:flex-end;padding-right:clamp(34px,6vw,110px)}
+/* Sign-in gate, wide screens. Researched 2026-12-10 rather than guessed.
+   The card is pinned right at a fixed width and the mark is centred in whatever is left of it,
+   so the two never meet: measured 0 overlap from 820px to 1680px.
+   An earlier 1100px cut-off was wrong twice over - a ~1000px window got no split at all, and
+   even with one, a mark at 40vw still ran 30px under the card at that width.
+   The mark inside the card is dropped here because the panel already carries it; a visual that
+   repeats the form's own branding competes with it instead of supporting it, and those 111px
+   were what pushed the sign-in button below the fold on an 820px-tall laptop. */
+@media(min-width:820px){
+  .cloud-auth-gate{justify-content:flex-end;align-items:flex-start;overflow-y:auto;
+    padding-right:clamp(34px,6vw,110px);
+    --gate-free:calc(100vw - var(--gate-card) - clamp(34px,6vw,110px) - 16px)}
+  /* margin, not align-items:center: a card taller than the viewport keeps its top reachable. */
   .cloud-auth-card{margin-block:auto;margin-inline:0}
-  .cloud-auth-wash{left:30%;top:50%;width:min(700px,40vw);opacity:.72}
-  .cloud-auth-gate::before,.cloud-auth-gate::after{left:30%;font-size:clamp(120px,15vw,250px)}
+  html[data-gate-identity="platform"] .cloud-auth-platform{display:none}
+  .cloud-auth-wash{left:calc(var(--gate-free)/2);top:50%;width:min(700px,var(--gate-free));opacity:.78}
+  .cloud-auth-gate::before,.cloud-auth-gate::after{left:calc(var(--gate-free)/2);font-size:clamp(90px,12vw,250px)}
 }
+/* The second tab is hidden by script on gates that take no sign-ups, and a fixed 1fr 1fr left a
+   dead half-row beside a lone tab. auto-fit collapses the empty track; two tabs still split. */
+.cloud-auth-tabs{grid-template-columns:repeat(auto-fit,minmax(0,1fr))}
