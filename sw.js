@@ -1,6 +1,6 @@
-const CACHE_NAME = "fit4life-shell-2026-12-10-v205-branch-switcher-fix";
+const CACHE_NAME = "fit4life-shell-2026-12-10-v206-sw-cache-fix";
 const SUPABASE_SDK = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.9";
-const ASSET_VERSION = "20261210-v205-branch-switcher-fix";
+const ASSET_VERSION = "20261210-v206-sw-cache-fix";
 const SHELL = [
   "/",
   "/index.html",
@@ -85,7 +85,8 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (request.url === SUPABASE_SDK) {
     event.respondWith(caches.match(SUPABASE_SDK).then((cached) => cached || fetch(request).then((response) => {
-      caches.open(CACHE_NAME).then((cache) => cache.put(SUPABASE_SDK,response.clone()));
+      const copy = response.clone();
+      caches.open(CACHE_NAME).then((cache) => cache.put(SUPABASE_SDK, copy));
       return response;
     })));
     return;
@@ -100,7 +101,7 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (canCache(response)) caches.open(CACHE_NAME).then((cache) => cache.put("/", response.clone()));
+          if (canCache(response)) { const copy = response.clone(); caches.open(CACHE_NAME).then((cache) => cache.put("/", copy)); }
           return response;
         })
         .catch(() => caches.match(request).then((cached) => cached || caches.match("/")))
@@ -116,7 +117,7 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (canCache(response)) caches.open(CACHE_NAME).then((cache) => cache.put(request, response.clone()));
+          if (canCache(response)) { const copy = response.clone(); caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)); }
           return response;
         })
         .catch(() => caches.match(request))
@@ -126,7 +127,7 @@ self.addEventListener("fetch", (event) => {
 
   event.respondWith(
     caches.match(request).then((cached) => cached || fetch(request).then((response) => {
-      if (canCache(response)) caches.open(CACHE_NAME).then((cache) => cache.put(request, response.clone()));
+      if (canCache(response)) { const copy = response.clone(); caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)); }
       return response;
     }))
   );
