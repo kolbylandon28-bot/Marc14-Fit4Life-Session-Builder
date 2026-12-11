@@ -684,6 +684,8 @@ function renderTrainerAnalysis(client) {
     if (panel) panel.classList.add("needs-attention");
   });
   if (trainerSummaryState.tab === "progress" && typeof setTimeout === "function") setTimeout(() => { drawHumanScanRadarChart(); drawBodyGoalTrendChart(); }, 0);
+  /* The client's own week is a calendar grid like any other; without this it draws but does nothing. */
+  if (typeof bindCalendarGrid === "function") bindCalendarGrid();
   return analysis;
 }
 function openSummaryEntryEditor(entryId) {

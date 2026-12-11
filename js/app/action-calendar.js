@@ -1416,7 +1416,7 @@ function clientWeekCalendarHtml(profile) {
     + '<div class="tool-actions"><button class="mini-btn" onclick="return shiftClientCalendar(-7)">\u2039</button>'
     + '<button class="mini-btn" onclick="return shiftClientCalendar(0)">This week</button>'
     + '<button class="mini-btn" onclick="return shiftClientCalendar(7)">\u203a</button></div></div>'
-    + '<div class="calendar-timegrid week client"><div class="calendar-timegrid-body">' + calendarHourColumnHtml()
+    + '<div class="calendar-timegrid week client" data-calendar-profile="' + escapeHtml(profile.id) + '"><div class="calendar-timegrid-body">' + calendarHourColumnHtml()
     + days.map((date) => { const key = calendarDateKey(date);
         return calendarDayColumnHtml(key,week,'<span' + (key === today ? ' class="is-today"' : '') + '>'
           + escapeHtml(date.toLocaleDateString([],{weekday:"short"})) + ' ' + date.getDate() + '</span>',
@@ -1648,7 +1648,9 @@ function calendarPointerDown(pointerEvent) {
   if (!slot) {
     const day = column.getAttribute("data-calendar-day");
     const top = pointerEvent.clientY - column.getBoundingClientRect().top;
-    openCalendarSlotCreator(day, calendarMinutesFromTop(top));
+    /* Booking from a client's own week should not make you name the client again. */
+    const owner = pointerEvent.target.closest("[data-calendar-profile]");
+    openCalendarSlotCreator(day, calendarMinutesFromTop(top), owner ? owner.dataset.calendarProfile : "");
     return;
   }
   const event = calendarEventById(slot.getAttribute("data-calendar-open"));
@@ -1698,18 +1700,23 @@ function calendarPointerUp() {
 }
 
 function bindCalendarGrid() {
-  const canvas = document.querySelector(".calendar-canvas");
-  if (!canvas || canvas.dataset.dragBound) return;
-  canvas.dataset.dragBound = "yes";
-  canvas.addEventListener("pointerdown", calendarPointerDown);
-  canvas.addEventListener("pointermove", calendarPointerMove);
-  canvas.addEventListener("pointerup", calendarPointerUp);
-  canvas.addEventListener("pointercancel", calendarPointerUp);
+  /* Every grid on the page, not just the first. The client's own week is a second one, and
+     querySelector would have bound whichever happened to render first and left the other dead.
+     The client's grid is matched by its attribute, not by the canvas class: that class carries
+     the main calendar's border and background, which this panel does not want. */
+  document.querySelectorAll(".calendar-canvas, [data-calendar-profile]").forEach((canvas) => {
+    if (canvas.dataset.dragBound) return;
+    canvas.dataset.dragBound = "yes";
+    canvas.addEventListener("pointerdown", calendarPointerDown);
+    canvas.addEventListener("pointermove", calendarPointerMove);
+    canvas.addEventListener("pointerup", calendarPointerUp);
+    canvas.addEventListener("pointercancel", calendarPointerUp);
+  });
 }
 
 /* Clicking empty space is the fastest way to add something, so it opens the editor with
    the day and the time already set rather than making you type what you just pointed at. */
-function openCalendarSlotCreator(dayKeyValue, startMinutes) {
+function openCalendarSlotCreator(dayKeyValue, startMinutes, profileId) {
   if (typeof fit4lifeCan === "function" && !fit4lifeCan("shifts.create", coachCalendarState.area)
       && !(typeof trainerIsUnlocked === "function" && trainerIsUnlocked())) {
     showToast("You cannot add to this calendar");
@@ -1721,5 +1728,13 @@ function openCalendarSlotCreator(dayKeyValue, startMinutes) {
     const start = byId("calendarEventStart"), end = byId("calendarEventEnd");
     if (start) start.value = calendarHhMm(startMinutes);
     if (end) end.value = calendarHhMm(Math.min((CALENDAR_GRID_END_HOUR + 1) * 60, startMinutes + 60));
+    const client = profileId && byId("calendarEventClient");
+    if (!client) return;
+    /* Only if that client is really in the list. Setting an absent value silently selects
+       nothing, which would look like the picker had cleared itself. */
+    if (!Array.from(client.options).some((option) => option.value === profileId)) return;
+    client.value = profileId;
+    /* The same call the picker makes, so the client's own trainer is filled in too. */
+    if (typeof calendarEventClientChanged === "function") calendarEventClientChanged();
   }, 30);
 }
