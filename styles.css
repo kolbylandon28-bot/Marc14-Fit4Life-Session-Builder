@@ -1000,6 +1000,7 @@ details.audit-area[open]>summary{border-bottom:1px solid var(--line)}
   .swap-option-meta{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap;font:500 9px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--text-faint)}
   .swap-badge{border:1px solid var(--line);border-radius:var(--r-sm);padding:3px 5px;white-space:nowrap}
   .swap-badge.caution{display:inline-block;margin:0;padding:3px 5px;background:var(--warn-bg);border-color:var(--warn-line);color:var(--warn)}
+  .swap-badge.ask{display:inline-block;margin:0;padding:3px 5px;background:color-mix(in srgb,var(--blue) 14%,transparent);border-color:color-mix(in srgb,var(--blue) 45%,transparent);color:var(--blue-bright)}
   .swap-empty{border:1px dashed var(--line);border-radius:var(--r-sm);padding:22px;text-align:center;color:var(--text-faint);font-size:13px}
   .swap-help{font-size:10.5px;color:var(--text-faint);line-height:1.45;margin:10px 0 0}
   .access-mark{width:46px;height:46px;border-radius:var(--r);background:var(--grad);display:grid;place-items:center;font-size:22px;margin-bottom:14px}

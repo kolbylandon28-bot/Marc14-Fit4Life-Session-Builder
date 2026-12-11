@@ -527,7 +527,7 @@ function generateCalibrationProgram() {
   if (!requireTrainerMutation("build client calibration workouts")) return null;
   const profiles = loadProfiles(), profileIndex = profiles.findIndex((profile) => profile.id === byId("programProfile").value), profile = profiles[profileIndex]; if (!profile) { showToast("Select a saved client profile first"); return null; }
   const calibrationBlock = equipmentBlockedReason(profile);
-  if (calibrationBlock) showToast(PROGRAM_EQUIPMENT_FLOOR_NOTE);
+  if (calibrationBlock) showToast(PROGRAM_EQUIPMENT_OPEN_NOTE);
   // Coaching runs one workout at a time: build a single calibration session that
   // carries the client's next outstanding baseline anchors. Clients training once,
   // twice, or three times a week simply reach a complete baseline over more or
@@ -612,28 +612,24 @@ function paintProgramEntryButtons() {
 
   const hasProgram = Boolean(currentProgram);
   const approved = Boolean(currentProgram && currentProgram.approval && currentProgram.approval.status === "approved");
-  const next = approved ? "programSaveBtn" : hasProgram ? "programApproveBtn"
-    : mode === "starter" ? "programStarterBtn" : mode === "return" ? "programReturnBtn" : "programBuildBtn";
+  /* The tailored button is the build, whatever the type. Starter and Return are shortcuts that
+     appear when their type is chosen; they never take the primary from it. Owner's call. */
+  const next = approved ? "programSaveBtn" : hasProgram ? "programApproveBtn" : "programBuildBtn";
   ["programStarterBtn","programReturnBtn","programBuildBtn","programCalibrationBtn",
    "programApproveBtn","programPrintBtn","programSaveBtn","programSaveOnlyBtn"].forEach((id) => {
     const button = byId(id);
     if (button) button.classList.toggle("primary", id === next);
   });
-  if (build) build.hidden = mode === "starter" || mode === "return";
+  if (build) build.hidden = false;
 }
 
-/* What we build from when nobody has said what the client can train with. Silence used to mean
-   the whole library - barbells, racks, platforms - which is the wrong guess for someone training
-   in a garage. These four are what almost anyone has, and they carry 130 of the library's rows,
-   so the programme is real rather than a stub. Ticking any chip replaces this entirely. */
-const PROGRAM_EQUIPMENT_FLOOR = ["bodyweight", "band", "household", "outdoor"];
-const PROGRAM_EQUIPMENT_FLOOR_NOTE = "No equipment recorded - built from bodyweight, bands, household and outdoors. Tick what they have to widen it.";
+/* Owner's call 2026-12-11: nothing ticked means everything is available, not nothing. An empty
+   list is read downstream as "no equipment filter", which is what the labels have always promised.
+   A client who really is limited gets chips ticked, or a location with zones recorded. */
+const PROGRAM_EQUIPMENT_OPEN_NOTE = "No equipment recorded - building with the full library. Tick what they have to narrow it.";
 
-/* Ticked chips win. With nothing ticked and nothing recorded, the floor - not the whole library.
-   Both entry points go through here so the two can never drift. */
 function programZonesForBuild(profile) {
-  if (programFilters.zones.length) return [...programFilters.zones];
-  return equipmentBlockedReason(profile) ? [...PROGRAM_EQUIPMENT_FLOOR] : [];
+  return programFilters.zones.length ? [...programFilters.zones] : [];
 }
 
 function generateProgram() {
@@ -642,7 +638,7 @@ function generateProgram() {
   /* Was a refusal. Nothing is built until this is answered was the old rule; the owner's call is
      that a missing answer narrows the plan instead of stopping it. */
   const equipmentBlock = equipmentBlockedReason(selectedProfile);
-  if (equipmentBlock) showToast(PROGRAM_EQUIPMENT_FLOOR_NOTE);
+  if (equipmentBlock) showToast(PROGRAM_EQUIPMENT_OPEN_NOTE);
   /* Calibration refines a programme; it does not make one possible. applyBaselineToSession
      (personalization.js:104) returns the session untouched when no baseline is verified, so an
      unmeasured client gets a sound standard programme rather than nothing. Owner's call
@@ -983,7 +979,7 @@ function applyProgramExerciseReplacement(context,exercise,scope) {
   const targets = programExerciseTargets(context,scope), reason = byId("programSwapReason").value.trim(), overrideMode = byId("programSwapOverride").value || "none", calibrationAction = byId("programSwapCalibration").value || "transfer";
   if (!targets.length) return {changed:0,skipped:0,originChanged:false,message:"No matching program exercises were found for that scope"};
   const hardByTarget = targets.map((target) => hardExerciseSafetyIssues(exercise,target.session.spec || {}));
-  const absolute = hardByTarget.flat().filter((issue) => issue.absolute || ["gym_equipment","client_equipment","cardio_equipment","safety_metadata"].includes(issue.code));
+  const absolute = hardByTarget.flat().filter((issue) => issue.absolute || ["safety_metadata"].includes(issue.code));
   if (absolute.length) return {changed:0,skipped:0,originChanged:false,message:"This replacement cannot be overridden: " + [...new Set(absolute.map((issue) => issue.label))].join(" · ")};
   if (hardByTarget.some((issues) => issues.length) && overrideMode === "none") return {changed:0,skipped:0,originChanged:false,message:"Choose a documented safety override or select an exercise that matches every client filter"};
   if ((overrideMode !== "none" || calibrationAction === "remove") && !reason) return {changed:0,skipped:0,originChanged:false,message:"Enter the coach reason before applying this override"};
@@ -1029,7 +1025,7 @@ function applyProgramExerciseAddition(context,exercise,scope) {
   if (!currentProgram || !context || !exercise) return {changed:0,skipped:0,message:"Program context is unavailable"};
   const reason = byId("programSwapReason").value.trim(), overrideMode = byId("programSwapOverride").value || "none", refs = [];
   programWeekIndexesForScope(context.weekIndex,scope).forEach((weekIndex) => { const day = currentProgram.weeks[weekIndex] && currentProgram.weeks[weekIndex].days[context.dayIndex], block = day && day.session && day.session.blocks[context.blockIndex]; if (day && block) refs.push({weekIndex,day,session:day.session,block}); });
-  const hardByTarget = refs.map((target) => hardExerciseSafetyIssues(exercise,target.session.spec || {})), absolute = hardByTarget.flat().filter((issue) => issue.absolute || ["gym_equipment","client_equipment","cardio_equipment","safety_metadata"].includes(issue.code));
+  const hardByTarget = refs.map((target) => hardExerciseSafetyIssues(exercise,target.session.spec || {})), absolute = hardByTarget.flat().filter((issue) => issue.absolute || ["safety_metadata"].includes(issue.code));
   if (absolute.length) return {changed:0,skipped:0,message:"This exercise cannot be added: " + [...new Set(absolute.map((issue) => issue.label))].join(" · ")};
   if (hardByTarget.some((issues) => issues.length) && overrideMode === "none") return {changed:0,skipped:0,message:"Choose a documented safety override or select an exercise that matches every client filter"};
   if (overrideMode !== "none" && !reason) return {changed:0,skipped:0,message:"Enter the coach reason before applying this override"};
@@ -1162,7 +1158,16 @@ function approveCurrentProgram() {
     const expectedMajor = Number(currentProgram.setup.majorLiftCalibrationAnchors || 0), actualMajor = calibrationExercises.filter((exercise) => exercise.baselineMeasure === "major_lift").length;
     if (missing.length || actualMajor < expectedMajor) { showToast("Calibration approval blocked — reassign " + [...missing.map((domain) => BASELINE_DOMAIN_LABELS[domain] || domain),...(actualMajor < expectedMajor ? [(expectedMajor - actualMajor) + " major-lift anchor" + (expectedMajor - actualMajor === 1 ? "" : "s")] : [])].join(" · ")); return false; }
   }
-  const failed = sessions.filter((session) => !session.audit.pass); if (failed.length) { showToast("Program approval blocked: " + failed.length + " session audits need review"); renderProgram(); return false; }
+  const failed = sessions.filter((session) => !session.audit.pass);
+  /* A bare count told the coach nothing and no screen renders the audit, so there was no way to
+     find out which day failed or why. Name them. */
+  if (failed.length) {
+    const why = [...new Set(failed.flatMap((session) => session.audit && session.audit.safety || []))];
+    const where = failed.slice(0,3).map((session) => session.label || session.title || "a session").join(", ");
+    showToast("Cannot approve yet - " + where + (failed.length > 3 ? " and " + (failed.length - 3) + " more" : "")
+      + (why.length ? ": " + why.slice(0,2).join(" · ") : ""));
+    renderProgram(); return false;
+  }
   const approvedAt = new Date().toISOString(), approvedBy = currentAccountIdentity().displayName; sessions.forEach((session) => { session.approval = { ...(session.approval || {}),status:"approved",approvedAt,approvedBy,auditScore:session.audit.score }; }); currentProgram.approval = { status:"approved",approvedAt,approvedBy }; currentProgram.lifecycle = "approved"; programAssignmentNotice = "";
   const saved = saveCurrentProgram(true); if (!saved) return false;
   const synced = syncApprovedProgramToAssignments(saved);

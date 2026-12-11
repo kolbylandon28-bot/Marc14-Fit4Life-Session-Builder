@@ -55,9 +55,15 @@ check("same for return", () => {
   assert.ok(/showProgramButton\(returning, mode === "return"\)/.test(body("paintProgramEntryButtons")));
 });
 
-check("the tailored button stands down when a rhythm is chosen", () => {
-  assert.ok(/build\.hidden = mode === "starter" \|\| mode === "return"/.test(body("paintProgramEntryButtons")),
-    "with a rhythm chosen they build the identical programme - that was the duplication");
+check("the tailored button is always there", () => {
+  assert.ok(/build\.hidden = false/.test(body("paintProgramEntryButtons")),
+    "owner's call: starter and return come and go, the tailored build does not");
+});
+
+check("a rhythm shortcut never takes the primary from the build", () => {
+  const b = body("paintProgramEntryButtons");
+  assert.ok(!/mode === "starter" \? "programStarterBtn"/.test(b),
+    "the tailored button is the build whatever the type is");
 });
 
 check("changing the dropdown repaints the buttons", () => {
@@ -77,7 +83,7 @@ check("the primary follows the stage", () => {
   const b = body("paintProgramEntryButtons");
   assert.ok(/approved \? "programSaveBtn"/.test(b), "approved -> save");
   assert.ok(/hasProgram \? "programApproveBtn"/.test(b), "built -> approve");
-  assert.ok(/: "programBuildBtn"/.test(b), "nothing yet -> build");
+  assert.ok(/: "programBuildBtn";/.test(b), "nothing yet -> build");
 });
 
 check("every other button is cleared, so only one is ever lit", () => {

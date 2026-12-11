@@ -1440,7 +1440,7 @@ function shuffle(arr, rng) {
 
 function gymAllowsExercise(exercise) {
   const equipment = currentGymEquipment(), zones = Array.isArray(equipment.zones) ? equipment.zones : [];
-  if (zones.length && !zones.includes(exercise.zone)) return false;
+  if (zones.length && exercise.zone !== "bodyweight" && !zones.includes(exercise.zone)) return false;
   const name = String(exercise && exercise.name || "").toLowerCase();
   const blocked = Array.isArray(equipment.blockedKeywords) ? equipment.blockedKeywords : [];
   if (blocked.some((keyword) => keyword && name.includes(String(keyword).toLowerCase()))) return false;
@@ -1577,7 +1577,17 @@ function exerciseConstraintIssues(exercise,spec,age) {
   if (exercise && exercise.hidden === true) issues.push({ code:"retired_movement",label:"Retired from programming",hard:true });
   if (!gymAllowsExercise(exercise)) issues.push({ code:"gym_equipment",label:"Not in this gym's equipment setup",hard:true });
   if (soloDayBlocksExercise(exercise,spec)) issues.push({ code:"solo_day_supervision",label:"First attempt at this movement should happen on a day with a trainer",hard:true });
-  if (zones && !zones.includes(exercise.zone)) issues.push({ code:"client_equipment",label:"Equipment unavailable for this client",hard:true });
+  /* Bodyweight needs nothing, so a narrow equipment list never rules it out. The generator already
+     works this way - unequippedPool (:1681) widens the pool with "bodyweight" to find a warm-up or a
+     finisher - and without the same rule here the engine audits a movement it inserted itself and
+     blocks approval of its own programme. That was "N session audits need review".
+     Anything else is overridable by a coach, recorded on the exercise. */
+  if (zones && exercise.zone !== "bodyweight" && !zones.includes(exercise.zone)) {
+    const covered = exerciseGeneralOverrideCovers(exercise, "client_equipment");
+    issues.push({ code:"client_equipment",
+      label:"Equipment unavailable for this client" + (covered ? " · coach override documented" : ""),
+      hard:!covered });
+  }
   const cardioPreferences = cardioPreferencesFor(spec || {}), modality = cardioModalityFor(exercise);
   if (!cardioPreferences.includes("any") && modality !== "other" && !cardioPreferences.includes(modality)) issues.push({ code:"cardio_equipment",label:"Cardio machine not selected as available",hard:true });
   limitations.forEach((tag) => {

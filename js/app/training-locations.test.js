@@ -91,25 +91,22 @@ t("the equipment gate has a caller at all",
   /function equipmentBlockedReason/.test(mw), true);
 t("it routes through generationBlockedReason",
   /generationBlockedReason\(profile, trainingLocationContext\(\)\)/.test(mw), true);
-/* These two asserted a hard refusal until 2026-12-11. The owner's call is that an unanswered
-   question narrows the plan rather than stopping it - the same rule calibration already follows.
-   What must stay true is that silence is NOT read as a full commercial gym. */
+/* Two rewrites in one day, so the history is worth keeping straight. These asserted a hard
+   refusal until 2026-12-11; they then asserted a conservative floor for a few hours; the owner's
+   call is that an empty selection means the FULL library, which is what every label has always
+   said. What must stay true is that the coach is TOLD which assumption was made. */
 t("an unknown-equipment program is built, not refused",
-  /const equipmentBlock = equipmentBlockedReason\(selectedProfile\);[\s\S]{0,200}?showToast\(PROGRAM_EQUIPMENT_FLOOR_NOTE\);/.test(mw), true);
-t("and it never falls through to the whole library",
-  /if \(equipmentBlock\) return null;/.test(mw), false);
+  /const equipmentBlock = equipmentBlockedReason\(selectedProfile\);[\s\S]{0,200}?showToast\(PROGRAM_EQUIPMENT_OPEN_NOTE\);/.test(mw), true);
+t("it is never a silent assumption",
+  /PROGRAM_EQUIPMENT_OPEN_NOTE = "No equipment recorded/.test(mw), true);
+t("nothing ticked means no filter, not an empty gym",
+  /return programFilters\.zones\.length \? \[\.\.\.programFilters\.zones\] : \[\];/.test(mw), true);
 t("calibration behaves the same way",
-  /const calibrationBlock = equipmentBlockedReason\(profile\);[\s\S]{0,120}?showToast\(PROGRAM_EQUIPMENT_FLOOR_NOTE\);/.test(mw), true);
+  /const calibrationBlock = equipmentBlockedReason\(profile\);[\s\S]{0,120}?showToast\(PROGRAM_EQUIPMENT_OPEN_NOTE\);/.test(mw), true);
 t("both entry points take their zones from one helper",
   (mw.match(/programZonesForBuild\(selectedProfile\)/g) || []).length, 2);
-t("the floor is bodyweight, bands, household and outdoors",
-  /PROGRAM_EQUIPMENT_FLOOR = \["bodyweight", "band", "household", "outdoor"\]/.test(mw), true);
-t("ticked chips still win over the floor",
-  /if \(programFilters\.zones\.length\) return \[\.\.\.programFilters\.zones\];/.test(mw), true);
-t("the single-day builder uses the same floor",
-  /PROGRAM_EQUIPMENT_FLOOR/.test(require("fs").readFileSync(require("path").join(__dirname, "forms.js"), "utf8")), true);
-t("no screen still promises a full gym for a blank selection",
-  /full gym|full facility/.test(require("fs").readFileSync(require("path").join(__dirname, "..", "..", "index.html"), "utf8")), false);
+t("no floor survives anywhere",
+  /PROGRAM_EQUIPMENT_FLOOR/.test(mw + require("fs").readFileSync(require("path").join(__dirname, "forms.js"), "utf8")), false);
 t("the equipment panel opens when nothing is ticked, not only when something is",
   /!programFilters\.zones\.length/.test(mw), true);
 

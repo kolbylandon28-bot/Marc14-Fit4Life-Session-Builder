@@ -937,7 +937,7 @@ function workoutBankSwapCandidates(session,currentEx) {
 }
 function swapWarnings(exercise, spec, block, currentEx) {
   const constraintIssues = exerciseConstraintIssues(exercise,spec,spec.age), warnings = constraintIssues.map((issue) => issue.label);
-  if (constraintIssues.some((issue) => ["gym_equipment","client_equipment"].includes(issue.code))) warnings.push("Equipment override");
+  
   if (constraintIssues.some((issue) => issue.code === "cardio_equipment")) warnings.push("Cardio-machine override");
   if (constraintIssues.some((issue) => ["limitation","pregnancy","postpartum","balance","pelvicfloor"].includes(issue.code))) warnings.push("Limitation override");
   if (block && currentEx && exercise.pattern !== currentEx.pattern) warnings.push("Different movement pattern");
@@ -1061,21 +1061,42 @@ function renderSwapOptions() {
   }
   options.forEach((exercise) => {
     const hardIssues = hardExerciseSafetyIssues(exercise,session.spec);
-    const option = el("button", "swap-option" + (hardIssues.length ? " blocked" : "")); option.type = "button";
+    /* Three chips used to describe one problem, all the same amber, so a refusal and a
+       confirm-and-proceed looked identical. Separate them: only a real stop reads as a stop. */
+    const stops = hardIssues.filter((issue) => !EQUIPMENT_ISSUE_CODES.includes(issue.code));
+    const option = el("button", "swap-option" + (stops.length ? " blocked" : "")); option.type = "button";
     const name = el("span", "swap-option-name", exercise.name);
     const meta = el("span", "swap-option-meta");
     meta.appendChild(el("span", "swap-badge category", EXERCISE_REGION_LABELS[exercise.region] || exercise.region));
     meta.appendChild(el("span", "swap-badge category", EXERCISE_PATTERN_LABELS[exercise.pattern] || exercise.pattern));
     meta.appendChild(el("span", "swap-badge", ZONE_LABELS[exercise.zone] || exercise.zone));
     const warnings = swapWarnings(exercise, session.spec, block, currentEx);
-    if (!warnings.length) meta.appendChild(el("span", "swap-badge safe", "Matches all filters"));
-    else if (hardIssues.length) meta.appendChild(el("span", "swap-badge caution", "Blocked by safety filter"));
+    if (stops.length) meta.appendChild(el("span", "swap-badge caution", "Blocked by safety filter"));
+    else if (hardIssues.length) meta.appendChild(el("span", "swap-badge ask", "Needs your OK"));
+    else if (!warnings.length) meta.appendChild(el("span", "swap-badge safe", "Matches all filters"));
     warnings.forEach((warning) => meta.appendChild(el("span", "swap-badge caution", warning)));
     option.append(name, meta);
     option.onclick = () => applyExerciseSwap(exercise);
     list.appendChild(option);
   });
 }
+const EQUIPMENT_ISSUE_CODES = ["gym_equipment","client_equipment","cardio_equipment"];
+
+/* The shape exerciseGeneralOverrideCovers reads (session-engine.js:905): all four fields or the
+   record is inert and the flag comes straight back. */
+function recordEquipmentOverride(exercise, issues) {
+  const who = typeof currentAccountIdentity === "function" ? currentAccountIdentity() : null;
+  exercise.safetyOverride = Object.assign({}, exercise.safetyOverride, {
+    active: true,
+    mode: "equipment",
+    source: "coach",
+    codes: [...new Set([...(exercise.safetyOverride && exercise.safetyOverride.codes || []), ...issues.map((issue) => issue.code)])],
+    reason: "Coach confirmed this equipment is available",
+    approvedBy: who && who.displayName || "Coach",
+    approvedAt: new Date().toISOString(),
+  });
+}
+
 function applyExerciseSwap(exercise) {
   if (!activeSwap || !exercise) return;
   const { session, block, ei, currentEx, addMode, equipmentOnly } = activeSwap;
@@ -1098,9 +1119,20 @@ function applyExerciseSwap(exercise) {
     return;
   }
   const hardIssues = hardExerciseSafetyIssues(exercise,session.spec);
-  if (hardIssues.length) {
-    showToast("Safety filter blocked " + exercise.name + ": " + hardIssues.map((issue) => issue.label).join(" · "));
+  /* Equipment is a fact about the room, and the coach is standing in it - they can see a kettlebell
+     that nobody ticked. Everything else here is a classification they cannot know better than the
+     record (unreviewed metadata, a medical hold, a first unsupervised barbell lift), so that still
+     stops. A confirmed equipment choice is written onto the exercise so a later reader sees a human
+     made it; without the record the engine would flag it again on the next audit. */
+  const blocking = hardIssues.filter((issue) => !EQUIPMENT_ISSUE_CODES.includes(issue.code));
+  if (blocking.length) {
+    showToast("Safety filter blocked " + exercise.name + ": " + blocking.map((issue) => issue.label).join(" · "));
     return;
+  }
+  const equipmentIssues = hardIssues.filter((issue) => EQUIPMENT_ISSUE_CODES.includes(issue.code));
+  if (equipmentIssues.length) {
+    if (!window.confirm(exercise.name + " uses equipment not recorded for this client. Use it anyway? Your name is recorded against the choice.")) return;
+    recordEquipmentOverride(exercise, equipmentIssues);
   }
   const warnings = swapWarnings(exercise, session.spec, block, currentEx);
   if (warnings.length && !window.confirm(exercise.name + " changes this workout role: " + warnings.join(", ") + ". Continue and send the workout back through coach approval?")) return;
