@@ -387,6 +387,33 @@ function trainerAttentionSnapshot() {
   /* The badge used to count every receipt row that was DUE, not every row the trainer can
      actually see, so a dismissed or snoozed row still showed in the count with nothing
      behind it. Count what survives the filter. */
+  /* Follow-ups the trainer put on the calendar. Until 2026-12-10 one sat on its date and chased
+     nobody: the Action Centre has had a "followup" category since it was built and nothing in the
+     app ever produced an item for it, so the filter was dead. A repeating "review this programme"
+     is worth nothing if the trainer has to go looking for it.
+     The window is anchored on TODAY, not on the month the calendar is showing. */
+  if (typeof loadCalendarEvents === "function" && typeof calendarExpandAll === "function") {
+    const todayKey = calendarDateKey(new Date());
+    const sinceKey = calendarDateKey(calendarAddDays(new Date(), -90));
+    calendarExpandAll(loadCalendarEvents(), sinceKey, todayKey).forEach((event) => {
+      if (!event || event.type !== "followup") return;
+      if (event.status === "completed" || event.status === "cancelled") return;
+      /* The window passed to the expander does not bound a one-off: an event with no repeat rule
+         is handed back whatever window is asked for, because the calendar filters by date itself.
+         So the bounds are checked here, or a follow-up booked for next month would nag today. */
+      if (!event.date || event.date > todayKey || event.date < sinceKey) return;
+      const followProfile = profiles.find((candidate) => candidate.id === event.profileId);
+      const late = Math.round((calendarDate(todayKey) - calendarDate(event.date)) / 86400000);
+      push({id:"calendar-followup:" + event.id,profileId:event.profileId || "",
+        client:followProfile && followProfile.name || event.client || "Workspace",
+        trainer:event.trainerName || "Coaching team",
+        kind:"calendar_followup",category:"followup",
+        /* A week past due is the point at which it stops being a plan and starts being a miss. */
+        urgency:late >= 7 ? "urgent" : "normal",rank:late >= 7 ? 2 : 5,createdAt:event.date,
+        label:event.title || "Follow-up due",
+        detail:late <= 0 ? "Due today" : late === 1 ? "1 day overdue" : late + " days overdue"});
+    });
+  }
   const attentionState = loadAttentionState(), visibleItems = items.filter((item) => attentionItemIsVisible(item,attentionState)).sort((a,b) => Number(a.rank || 9) - Number(b.rank || 9) || Number(b.primaryCoach) - Number(a.primaryCoach) || new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
   const visibleReceiptRequests = visibleItems.filter((item) => ["receipt_formal","receipt_weekly"].includes(item.kind));
   return {unanswered,assignmentReviews,checkinReviews,intakeReviews,recoveryOverdue,formalReviews,receiptRequests,recognition,trainerRequests,ownerRequests,automationAlerts,reviews:intakeReviews.length + assignmentReviews.length + checkinReviews.length + visibleReceiptRequests.length,items:visibleItems};

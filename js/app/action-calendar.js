@@ -176,10 +176,12 @@ function calendarExpandRecurrence(event, fromKey, toKey) {
   return out;
 }
 
-function calendarExpandAll(events) {
+/* fromOverride/toOverride let a caller ask about a window of its own. The action centre needs
+   what is due around TODAY, not around whatever month the trainer happens to be looking at. */
+function calendarExpandAll(events, fromOverride, toOverride) {
   const anchor = coachCalendarState && coachCalendarState.anchor ? calendarDate(coachCalendarState.anchor) : new Date();
-  const fromKey = calendarDateKey(calendarAddDays(anchor, -CALENDAR_REPEAT_BACK_DAYS));
-  const toKey = calendarDateKey(calendarAddDays(anchor, CALENDAR_REPEAT_FORWARD_DAYS));
+  const fromKey = fromOverride || calendarDateKey(calendarAddDays(anchor, -CALENDAR_REPEAT_BACK_DAYS));
+  const toKey = toOverride || calendarDateKey(calendarAddDays(anchor, CALENDAR_REPEAT_FORWARD_DAYS));
   /* An occurrence edited on its own is saved as a normal event on that date; it must replace the
      generated one rather than sit beside it as a duplicate. */
   const overrides = new Set((events || [])
