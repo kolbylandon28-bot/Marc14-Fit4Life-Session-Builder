@@ -6,10 +6,10 @@ let focusedProgramDayIndex = 0;
 let loadedProgramTemplate = null;
 let programCardioModes = ["any"];
 const programFilters = { injuries: [], zones: [] };
-const TRAINING_WEEKDAYS = [[1,"Monday"],[2,"Tuesday"],[3,"Wednesday"],[4,"Thursday"],[5,"Friday"],[6,"Saturday"]];
+const TRAINING_WEEKDAYS = [[1,"Monday"],[2,"Tuesday"],[3,"Wednesday"],[4,"Thursday"],[5,"Friday"],[6,"Saturday"],[7,"Sunday"]];
 function inferredTrainingDays(profile,count) {
-  const wanted = Math.max(1,Math.min(6,Number(count || profile && profile.availableDays) || 3));
-  const saved = [...new Set((profile && profile.trainingDays || []).map(Number).filter((day) => day >= 1 && day <= 6))].sort((a,b) => a - b);
+  const wanted = Math.max(1,Math.min(7,Number(count || profile && profile.availableDays) || 3));
+  const saved = [...new Set((profile && profile.trainingDays || []).map(Number).filter((day) => day >= 1 && day <= 7))].sort((a,b) => a - b);
   const patterns = {1:[1],2:[1,4],3:[1,3,5],4:[1,2,4,5],5:[1,2,3,4,5],6:[1,2,3,4,5,6]};
   if (!saved.length) return patterns[wanted] || patterns[3];
   // Preserve explicitly selected days, but fill any missing slots when the
@@ -676,7 +676,7 @@ function generateProgram() {
   }));
   const weeks = Array.from({ length: setup.weeks }, (_, i) => {
     const number = i + 1, phase = programPhaseForSetup(setup,number);
-    return { number, phase, reviewRequired:!!phase.reviewRequired, reviewType:phase.reviewType || "", days: bases.map((day,di) => { const progressed = progressSession(day.session,phase); if (number === 1) applyReadinessTrendToSession(progressed); applyCompoundAnchorContinuity(progressed); if (!setup.starter) rotateProgramAccessories(progressed,number,seed + di * 37); finalizeGeneratedSession(progressed); return { name:day.name,session:progressed }; }) };
+    return { number, phase, reviewRequired:!!phase.reviewRequired, reviewType:phase.reviewType || "", days: bases.map((day,di) => { const progressed = progressSession(day.session,phase); if (number === 1) applyReadinessTrendToSession(progressed); applyCompoundAnchorContinuity(progressed); if (!setup.starter && !setup.returning) rotateProgramAccessories(progressed,number,seed + di * 37); finalizeGeneratedSession(progressed); return { name:day.name,session:progressed }; }) };
   });
   currentProgram = applyProgramDayDefaults({ setup, weeks, starter:setup.starter, starterReviewWeek:(setup.starter || setup.returning) ? 1 : null, createdAt: new Date().toISOString(), lifecycle:"draft", versionNumber:1, versions:[], approval:{ status:"draft", required:true } },selectedProfile);
   renderProgram();

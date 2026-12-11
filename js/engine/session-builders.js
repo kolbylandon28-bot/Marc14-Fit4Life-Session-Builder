@@ -1,4 +1,14 @@
 /* ---- Public: build a single-person session ---- */
+const GOAL_ALIASES = { performance:"athletic", muscle:"hypertrophy", "fat loss":"fatloss", endurance:"conditioning" };
+
+function slotsForMinutes(minutes) {
+  const want = Number(minutes);
+  if (SLOTS_BY_TIME[want]) return SLOTS_BY_TIME[want];
+  const known = Object.keys(SLOTS_BY_TIME).map(Number).sort((a,b) => a - b);
+  if (!want || !isFinite(want)) return SLOTS_BY_TIME[60];
+  return SLOTS_BY_TIME[known.reduce((best,k) => Math.abs(k - want) < Math.abs(best - want) ? k : best, known[0])];
+}
+
 function buildSession(spec, seed) {
   const rng = makeRng(seed || 1);
   const g = GOALS[spec.goal];
@@ -17,7 +27,9 @@ function buildSession(spec, seed) {
   const perSetMin = 0.6 + restMin;                       // ~35s of work + rest
   const perExerciseMin = setsEst * perSetMin;
   const clockSlots = Math.max(2, Math.floor(availMin / perExerciseMin));
-  const nominalSlots = Math.round(SLOTS_BY_TIME[spec.minutes] * prof.volumeMult);
+  /* The table holds 30/45/60/90 only, and the minutes dropdowns all carry a blank option that
+     reads back as 0. Nearest known length rather than NaN slots. */
+  const nominalSlots = Math.round(slotsForMinutes(spec.minutes) * prof.volumeMult);
   let slotBudget = Math.max(2, Math.min(nominalSlots, clockSlots));
   // Beginners improve faster from a small number of repeatable movements than
   // from a crowded exercise list. Preserve the session clock for coaching,
@@ -190,7 +202,12 @@ const GOAL_REPLACE_ORDER = {
 function buildBlendedSession(spec, seed) {
   const requested = Array.isArray(spec.goals) && spec.goals.length ? spec.goals : [spec.goal];
   const goals = [...new Set(requested.filter((g) => GOALS[g]))].slice(0, 2);
-  const primaryGoal = goals[0] || spec.goal || "general";
+  /* The intake offers "Performance" as a primary goal; the engine's table calls that goal
+     "athletic" and has no "performance" key. The old chain fell back to spec.goal, which is
+     truthy, so "general" was never reached and GOALS[undefined].focusPatterns threw - a client
+     whose primary goal was Performance could not have a programme built at all. Alias the two
+     spellings, and let any goal the table does not know land on general instead of crashing. */
+  const primaryGoal = goals[0] || (GOALS[GOAL_ALIASES[spec.goal] || spec.goal] ? (GOAL_ALIASES[spec.goal] || spec.goal) : "general");
   const primarySpec = { ...spec, goal: primaryGoal, goals };
   const session = buildSession(primarySpec, seed);
   if (goals.length < 2) { session.spec.goals = [primaryGoal]; return finalizeGeneratedSession(session); }

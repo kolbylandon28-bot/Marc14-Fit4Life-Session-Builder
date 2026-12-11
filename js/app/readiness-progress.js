@@ -42,7 +42,7 @@ function profileWithIntakeFilters(profileValue,options) {
   const schedule = intake.schedule || {}, goals = Array.isArray(intake.goals) && intake.goals.length ? uniqueProfileValues(intake.goals).slice(0,2) : profile.goals;
   const zones = Array.isArray(intake.equipmentZones) && intake.equipmentZones.length ? uniqueProfileValues(intake.equipmentZones) : profile.zones;
   const intakeLocationList = Array.isArray(intake.locations) && intake.locations.length ? intake.locations : null;
-  const trainingDays = Array.isArray(schedule.trainingDays) && schedule.trainingDays.length ? uniqueProfileValues(schedule.trainingDays.map(Number)).filter((day) => day >= 1 && day <= 6).sort((a,b) => a - b) : profile.trainingDays;
+  const trainingDays = Array.isArray(schedule.trainingDays) && schedule.trainingDays.length ? uniqueProfileValues(schedule.trainingDays.map(Number)).filter((day) => day >= 1 && day <= 7).sort((a,b) => a - b) : profile.trainingDays;
   const previousDerived = uniqueProfileValues(profile.intakeDerivedInjuries || []), nonDerivedProfileInjuries = (profile.injuries || []).filter((key) => !previousDerived.includes(key));
   const explicitManual = Array.isArray(profile.manualInjuries) ? uniqueProfileValues([...profile.manualInjuries,...nonDerivedProfileInjuries]) : nonDerivedProfileInjuries;
   const derived = intakeDerivedLimitations(intake), manualInjuries = uniqueProfileValues(explicitManual), injuries = uniqueProfileValues([...manualInjuries,...derived]);
@@ -864,7 +864,7 @@ function updateClientProfile(profileId, updates) {
   const goals = [...new Set((updates.goals || previous.goals || ["general"]).filter(Boolean))].slice(0,2);
   const phaseChanged = updates.trainingPhase && updates.trainingPhase !== previous.trainingPhase;
   const cardioModes = normalizeCardioPreferences(updates.cardioModes || updates.cardioMode || previous.cardioModes || previous.cardioMode);
-  const availableDays = Number(updates.availableDays || previous.availableDays) || 3, trainingDays = [...new Set((updates.trainingDays || previous.trainingDays || inferredTrainingDays(previous,availableDays)).map(Number).filter((day) => day >= 1 && day <= 6))].sort((a,b) => a - b);
+  const availableDays = Number(updates.availableDays || previous.availableDays) || 3, trainingDays = [...new Set((updates.trainingDays || previous.trainingDays || inferredTrainingDays(previous,availableDays)).map(Number).filter((day) => day >= 1 && day <= 7))].sort((a,b) => a - b);
   const trainerInjuries = [...(updates.injuries || previous.manualInjuries || previous.injuries || [])], now = new Date().toISOString();
   const previousIntake = previous.intake && typeof previous.intake === "object" ? previous.intake : null;
   const syncedIntake = previousIntake ? {

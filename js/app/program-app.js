@@ -665,7 +665,7 @@ function nextTrainingDate(profile) {
   const today = new Date(); today.setHours(12, 0, 0, 0);
   let days = [];
   try { if (typeof inferredTrainingDays === "function") days = inferredTrainingDays(profile) || []; } catch (_) { days = []; }
-  const wanted = new Set(days.map(Number).filter((d) => d >= 1 && d <= 6));
+  const wanted = new Set(days.map(Number).filter((d) => d >= 1 && d <= 7));
   for (let ahead = 0; ahead < 7 && wanted.size; ahead++) {
     const probe = new Date(today); probe.setDate(today.getDate() + ahead);
     // inferredTrainingDays is 1=Monday..6=Saturday; getDay() is 0=Sunday.

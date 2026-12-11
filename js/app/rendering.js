@@ -569,7 +569,11 @@ function restoreCalibrationResponsibility(exercise,responsibility) {
 function programWeekIndexesForScope(startWeek,scope) {
   if (!currentProgram || !Array.isArray(currentProgram.weeks)) return [];
   if (scope === "single") return [Number(startWeek)];
-  return currentProgram.weeks.map((_,index) => index).filter((index) => scope === "all" || scope === "future" || index >= Number(startWeek));
+  /* "Future generated workouts too" was identical to "entire program": the filter returned true
+     for every index whenever scope was "future", so it reached back and rewrote weeks the client
+     had already done. Future means after this one. */
+  return currentProgram.weeks.map((_,index) => index).filter((index) =>
+    scope === "all" ? true : scope === "future" ? index > Number(startWeek) : index >= Number(startWeek));
 }
 function programExerciseTargets(context,scope) {
   if (!currentProgram || !context) return [];
