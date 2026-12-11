@@ -2608,6 +2608,10 @@ body:not(.coach-shell-on) .phone-only-help.show{display:inline-flex!important;al
   align-content:start;padding:7px 3px;background:var(--slate-1);border:1px solid var(--line);
   border-radius:var(--r-sm)}
 .phase-week-no{font:700 10px var(--mono);color:var(--text-faint);letter-spacing:.02em}
+.phase-week-open{all:unset;cursor:pointer;display:grid;gap:5px;justify-items:center;width:100%;
+  min-height:38px;border-radius:var(--r-sm)}
+.phase-week-open:focus-visible{outline:2px solid var(--blue-bright);outline-offset:2px}
+.phase-week-open:hover .phase-week-no{color:var(--text)}
 .phase-week.done{background:var(--slate-2)}
 .phase-week.done .phase-week-no{color:var(--text-dim)}
 /* The current week is found by position and by a solid edge, not by being a brighter colour. */

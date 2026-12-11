@@ -52,7 +52,25 @@ function phaseTrackCurrentWeek(program, assignments) {
   return Math.min((program.weeks || []).length || 1, Math.floor(days / 7) + 1);
 }
 
-function phaseTrackWeekHtml(week, assignments, currentWeek, totalWeeks) {
+/* The Monday a programme week begins. An assignment's own date is better evidence than
+   arithmetic off the start date, because a week that slipped keeps its real dates. */
+function phaseTrackWeekDate(program, assignments, number) {
+  const mine = (assignments || []).filter((item) => Number(item.programWeek) === number && item.scheduledDate);
+  if (mine.length) return mine.map((item) => item.scheduledDate).sort()[0];
+  const start = program && program.scheduleStart;
+  if (!start) return "";
+  return calendarDateKey(calendarAddDays(calendarDate(start), (Number(number) - 1) * 7));
+}
+
+/* Jumping from "where they are in the block" to "what that week actually looks like".
+   Holding the two views in your head is the cost of splitting them; this is what pays it back. */
+function openProgrammeWeekOnCalendar(dateKey) {
+  if (!dateKey) return;
+  if (typeof setCoachCalendarAnchor === "function") setCoachCalendarAnchor(dateKey, "week");
+  if (typeof openCoachDestination === "function") openCoachDestination("calendar");
+}
+
+function phaseTrackWeekHtml(week, assignments, currentWeek, totalWeeks, program) {
   const number = Number(week && week.number) || 0;
   const mine = (assignments || []).filter((item) => Number(item.programWeek) === number);
   const planned = (week && week.days || []).length;
@@ -69,10 +87,15 @@ function phaseTrackWeekHtml(week, assignments, currentWeek, totalWeeks) {
   }
   const state = number < currentWeek ? "done" : number === currentWeek ? "now" : "ahead";
   const stateWord = state === "done" ? "Finished" : state === "now" ? "This week" : "Still to come";
+  const weekDate = phaseTrackWeekDate(program, assignments, number);
+  const inner = '<span class="phase-week-no">W' + number + '</span>'
+    + '<span class="sr-only">Week ' + number + ' of ' + totalWeeks + ", " + stateWord
+    + (weekDate ? ". Show this week on the calendar" : "") + '. </span>'
+    + '<ol class="phase-ticks">' + ticks.join("") + '</ol>';
   return '<li class="phase-week ' + state + '"' + (state === "now" ? ' aria-current="step"' : '') + '>'
-    + '<span class="phase-week-no">W' + number + '</span>'
-    + '<span class="sr-only">Week ' + number + ' of ' + totalWeeks + ", " + stateWord + '. </span>'
-    + '<ol class="phase-ticks">' + ticks.join("") + '</ol>'
+    + (weekDate
+      ? '<button type="button" class="phase-week-open" onclick="openProgrammeWeekOnCalendar(\'' + weekDate + '\')">' + inner + '</button>'
+      : inner)
     + '</li>';
 }
 
@@ -99,7 +122,7 @@ function clientPhaseTrackHtml(profile) {
     + '<div class="analysis-panel-head"><div><h4 class="analysis-panel-title" id="phaseTrackHead">Programme</h4>'
     + '<p class="phase-track-now">' + heading + '</p></div></div>'
     + '<ol class="phase-bands">' + bandRow + '</ol>'
-    + '<ol class="phase-weeks">' + weeks.map((week) => phaseTrackWeekHtml(week, assignments, current, total)).join("") + '</ol>'
+    + '<ol class="phase-weeks">' + weeks.map((week) => phaseTrackWeekHtml(week, assignments, current, total, program)).join("") + '</ol>'
     + (directive ? '<p class="phase-track-directive">' + escapeHtml(directive) + '</p>' : '')
     + '</section>';
 }
