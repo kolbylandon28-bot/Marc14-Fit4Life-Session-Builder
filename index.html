@@ -27,7 +27,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="manifest" href="manifest.webmanifest?v=20261211-v221-tailored-unlocked">
+<link rel="manifest" href="manifest.webmanifest?v=20261211-v222-toolbar">
 <link rel="icon" href="theme-assets/oom-mark-512.png" type="image/png">
 <link rel="apple-touch-icon" href="theme-assets/oom-mark-512.png">
 <title>Of Our Making — Training Platform</title>
@@ -37,7 +37,7 @@
 (function(){var m="platform";try{var g=new URLSearchParams(location.search).get("gym");if(g&&String(g).trim())m="branch";}catch(_){}
 document.documentElement.setAttribute("data-gate-identity",m);})();
 </script>
-<link rel="stylesheet" href="styles.css?v=20261211-v221-tailored-unlocked">
+<link rel="stylesheet" href="styles.css?v=20261211-v222-toolbar">
 <style>
 .branch-switcher{position:relative;flex:0 0 auto}
 .branch-switcher-btn{display:inline-flex;align-items:center;gap:7px;max-width:210px;border:1px solid var(--line);background:var(--slate-2);color:var(--text-dim);border-radius:7px;padding:8px 10px;font:700 11px var(--display);letter-spacing:.06em;text-transform:uppercase;cursor:pointer;transition:border-color .16s ease,color .16s ease}
@@ -565,21 +565,21 @@ document.documentElement.setAttribute("data-gate-identity",m);})();
         </section>
 
         <details class="program-setup-section program-safety-section">
-          <summary><span class="program-safety-copy"><span class="program-setup-step">5</span><span><b>Equipment and limitations</b><span>What they can actually train with. Loaded from their own locations; nothing is built until this is answered.</span></span></span></summary>
+          <summary><span class="program-safety-copy"><span class="program-setup-step">5</span><span><b>Equipment and limitations</b><span>What they can actually train with. Loaded from their own locations; leaving it blank narrows the plan rather than stopping it.</span></span></span></summary>
           <div class="program-safety-body">
             <div class="compact-field"><label>Injury and life-stage limitations</label><div class="filter-chips" id="programInjuryChips">
               <button type="button" class="chip none-chip on" onclick="clearProgramLimitations()">No limitations</button>
               <button type="button" class="chip" onclick="toggleProgramFilter('injuries','knee',this)">Knee</button><button type="button" class="chip" onclick="toggleProgramFilter('injuries','shoulder',this)">Shoulder</button><button type="button" class="chip" onclick="toggleProgramFilter('injuries','lowback',this)">Lower back</button><button type="button" class="chip" onclick="toggleProgramFilter('injuries','wrist',this)">Wrist</button><button type="button" class="chip" onclick="toggleProgramFilter('injuries','hip',this)">Hip</button><button type="button" class="chip" onclick="toggleProgramFilter('injuries','elbow',this)">Elbow</button><button type="button" class="chip" onclick="toggleProgramFilter('injuries','ankle',this)">Ankle</button>
               <button type="button" class="chip" onclick="toggleProgramFilter('injuries','pregnancy',this)">Pregnancy / postpartum</button><button type="button" class="chip" onclick="toggleProgramFilter('injuries','nohinge',this)">Avoid hip hinging</button><button type="button" class="chip" onclick="toggleProgramFilter('injuries','nooverhead',this)">Avoid overhead work</button>
             </div></div>
-            <div class="compact-field"><label>Equipment available (leave blank for full gym)</label><div class="filter-chips" id="programZoneChips">
+            <div class="compact-field"><label>Equipment available (blank uses bodyweight, bands, household and outdoors)</label><div class="filter-chips" id="programZoneChips">
               <button type="button" class="chip" onclick="toggleProgramFilter('zones','cardio',this)">Cardio</button><button type="button" class="chip" onclick="toggleProgramFilter('zones','platform',this)">Platforms</button><button type="button" class="chip" onclick="toggleProgramFilter('zones','rack',this)">Racks</button><button type="button" class="chip" onclick="toggleProgramFilter('zones','crossfit',this)">Functional</button><button type="button" class="chip" onclick="toggleProgramFilter('zones','dumbbell',this)">Dumbbells</button><button type="button" class="chip" onclick="toggleProgramFilter('zones','machine',this)">Machines</button><button type="button" class="chip" onclick="toggleProgramFilter('zones','cable',this)">Cables</button><button type="button" class="chip" onclick="toggleProgramFilter('zones','bodyweight',this)">Bodyweight</button><button type="button" class="chip" onclick="toggleProgramFilter('zones','band',this)">Bands</button><button type="button" class="chip" onclick="toggleProgramFilter('zones','kettlebell',this)">Kettlebell</button><button type="button" class="chip" onclick="toggleProgramFilter('zones','household',this)">Household</button><button type="button" class="chip" onclick="toggleProgramFilter('zones','outdoor',this)">Outdoors</button>
             </div></div>
             <p class="storage-note" style="grid-column:1/-1">The exercise bank is automatically limited by the shared equipment setup for this gym. Client-level equipment choices can narrow it further for the entire session.</p>
           </div>
         </details>
       </div>
-      <div class="tool-actions program-build-actions"><button class="small-btn" id="programStarterBtn" onclick="buildStarterProgram()">Starter Program</button><button class="small-btn" id="programReturnBtn" onclick="buildReturnProgram()">Return Program</button><button class="small-btn primary" id="programBuildBtn" onclick="generateProgram()">Build tailored program draft</button><button class="small-btn" id="programCalibrationBtn" onclick="generateCalibrationProgram()">Build first-workout calibration</button><button class="small-btn" id="programApproveBtn" onclick="approveCurrentProgram()" disabled>Coach approve program</button><button class="small-btn" id="programPrintBtn" onclick="printProgram()" disabled>Print take-home cards</button><button class="small-btn primary" id="programSaveBtn" onclick="saveAndAssignCurrentProgram('all')" disabled>Save &amp; assign full program</button><button class="small-btn" id="programSaveOnlyBtn" onclick="saveCurrentProgram()" disabled>Save without assigning</button></div>
+      <div class="tool-actions program-build-actions"><button class="small-btn" id="programStarterBtn" onclick="buildStarterProgram()">Starter Program</button><button class="small-btn" id="programReturnBtn" onclick="buildReturnProgram()">Return Program</button><button class="small-btn" id="programBuildBtn" onclick="generateProgram()">Build tailored program draft</button><button class="small-btn" id="programCalibrationBtn" onclick="generateCalibrationProgram()">Build first-workout calibration</button><button class="small-btn" id="programApproveBtn" onclick="approveCurrentProgram()" disabled hidden>Coach approve program</button><button class="small-btn" id="programPrintBtn" onclick="printProgram()" disabled hidden>Print take-home cards</button><button class="small-btn" id="programSaveBtn" onclick="saveAndAssignCurrentProgram('all')" disabled hidden>Save &amp; assign full program</button><button class="small-btn" id="programSaveOnlyBtn" onclick="saveCurrentProgram()" disabled hidden>Save without assigning</button></div>
     </div>
     <div id="programOutput" class="empty-state">Choose the client details and build a program.</div>
   </section>
@@ -1150,7 +1150,7 @@ document.documentElement.setAttribute("data-gate-identity",m);})();
       <div class="editor-section-body">
     <div class="profile-editor-section"><label>Muscle emphasis</label><div id="profileEditMuscles" class="profile-editor-choices"></div></div>
     <div class="profile-editor-section"><label>Injury limitations</label><div id="profileEditInjuries" class="profile-editor-choices"></div><p class="storage-note">Select an area first, then document what the client can currently do. A client saying “I can do it” supports a coached trial; it never clears a medical hold or a severe/red response by itself.</p><div id="profileLimitationAssessments" class="limitation-assessment-list"></div></div>
-    <div class="profile-editor-section"><label>Equipment available <span style="font-weight:400;text-transform:none;letter-spacing:0">(nothing selected means full gym)</span></label><div id="profileEditZones" class="profile-editor-choices"></div></div>
+    <div class="profile-editor-section"><label>Equipment available <span style="font-weight:400;text-transform:none;letter-spacing:0">(nothing selected uses bodyweight, bands, household and outdoors)</span></label><div id="profileEditZones" class="profile-editor-choices"></div></div>
     <div class="profile-editor-section"><label>Exercise preferences</label><div class="preference-editor"><div class="compact-field"><input id="profilePreferenceExercise" list="profileExerciseNames" placeholder="Exercise name"><datalist id="profileExerciseNames"></datalist></div><div class="compact-field"><select id="profilePreferenceValue"><option value="favorite">Favorite</option><option value="like">Like</option><option value="neutral">Neutral</option><option value="dislike">Dislike</option><option value="unfamiliar">Unfamiliar</option><option value="discomfort">Causes discomfort</option><option value="unavailable">Unavailable</option></select></div><button class="small-btn" type="button" onclick="setProfileExercisePreference()">Set preference</button></div><div id="profilePreferenceList" class="preference-list"></div></div>
       </div>
     </details>
@@ -1400,41 +1400,41 @@ document.documentElement.setAttribute("data-gate-identity",m);})();
   </div>
 </div>
 
-<script src="vendor/supabase-js-2.110.9.js?v=20261211-v221-tailored-unlocked"></script>
-<script src="cloud-sync.js?v=20261211-v221-tailored-unlocked"></script>
-<script src="js/engine/exercise-library.js?v=20261211-v221-tailored-unlocked"></script>
-<script src="js/engine/session-engine.js?v=20261211-v221-tailored-unlocked"></script>
-<script src="js/engine/session-builders.js?v=20261211-v221-tailored-unlocked"></script>
-<script src="js/engine/personalization.js?v=20261211-v221-tailored-unlocked"></script>
-<script src="js/engine/booking-import.js?v=20261211-v221-tailored-unlocked"></script>
-<script src="js/app/navigation.js?v=20261211-v221-tailored-unlocked"></script>
-<script src="js/app/program-app.js?v=20261211-v221-tailored-unlocked"></script>
-<script src="js/app/forms.js?v=20261211-v221-tailored-unlocked"></script>
-<script src="js/engine/generation.js?v=20261211-v221-tailored-unlocked"></script>
-<script src="js/app/rendering.js?v=20261211-v221-tailored-unlocked"></script>
-<script src="js/app/calculations-timers.js?v=20261211-v221-tailored-unlocked"></script>
-<script src="js/engine/multiweek-programs.js?v=20261211-v221-tailored-unlocked"></script>
-<script src="js/app/readiness-progress.js?v=20261211-v221-tailored-unlocked"></script>
-<script src="js/app/client-consultation.js?v=20261211-v221-tailored-unlocked"></script>
-<script src="js/trainer/client-phase-track.js?v=20261211-v221-tailored-unlocked"></script>
-  <script src="js/trainer/trainer-hub.js?v=20261211-v221-tailored-unlocked"></script>
-<script src="js/app/branch-identity.js?v=20261211-v221-tailored-unlocked"></script>
-<script src="js/trainer/coaching-support.js?v=20261211-v221-tailored-unlocked"></script>
-<script src="js/app/role-governance.js?v=20261211-v221-tailored-unlocked"></script>
-<script src="js/app/action-calendar.js?v=20261211-v221-tailored-unlocked"></script>
-<script src="js/app/workout-feedback-reports.js?v=20261211-v221-tailored-unlocked"></script>
-<script src="js/app/booking-import-ui.js?v=20261211-v221-tailored-unlocked"></script>
-<script src="js/app/trainer-audits.js?v=20261211-v221-tailored-unlocked"></script>
-<script src="js/app/area-art.js?v=20261211-v221-tailored-unlocked"></script>
-<script src="js/app/training-locations.js?v=20261211-v221-tailored-unlocked"></script>
-<script src="js/app/branch-switcher.js?v=20261211-v221-tailored-unlocked"></script>
-<script src="js/app/work-areas.js?v=20261211-v221-tailored-unlocked"></script>
-<script src="js/app/area-tools.js?v=20261211-v221-tailored-unlocked"></script>
-<script src="js/app/walkthrough.js?v=20261211-v221-tailored-unlocked"></script>
-<script src="js/app/intro-video.js?v=20261211-v221-tailored-unlocked"></script>
+<script src="vendor/supabase-js-2.110.9.js?v=20261211-v222-toolbar"></script>
+<script src="cloud-sync.js?v=20261211-v222-toolbar"></script>
+<script src="js/engine/exercise-library.js?v=20261211-v222-toolbar"></script>
+<script src="js/engine/session-engine.js?v=20261211-v222-toolbar"></script>
+<script src="js/engine/session-builders.js?v=20261211-v222-toolbar"></script>
+<script src="js/engine/personalization.js?v=20261211-v222-toolbar"></script>
+<script src="js/engine/booking-import.js?v=20261211-v222-toolbar"></script>
+<script src="js/app/navigation.js?v=20261211-v222-toolbar"></script>
+<script src="js/app/program-app.js?v=20261211-v222-toolbar"></script>
+<script src="js/app/forms.js?v=20261211-v222-toolbar"></script>
+<script src="js/engine/generation.js?v=20261211-v222-toolbar"></script>
+<script src="js/app/rendering.js?v=20261211-v222-toolbar"></script>
+<script src="js/app/calculations-timers.js?v=20261211-v222-toolbar"></script>
+<script src="js/engine/multiweek-programs.js?v=20261211-v222-toolbar"></script>
+<script src="js/app/readiness-progress.js?v=20261211-v222-toolbar"></script>
+<script src="js/app/client-consultation.js?v=20261211-v222-toolbar"></script>
+<script src="js/trainer/client-phase-track.js?v=20261211-v222-toolbar"></script>
+  <script src="js/trainer/trainer-hub.js?v=20261211-v222-toolbar"></script>
+<script src="js/app/branch-identity.js?v=20261211-v222-toolbar"></script>
+<script src="js/trainer/coaching-support.js?v=20261211-v222-toolbar"></script>
+<script src="js/app/role-governance.js?v=20261211-v222-toolbar"></script>
+<script src="js/app/action-calendar.js?v=20261211-v222-toolbar"></script>
+<script src="js/app/workout-feedback-reports.js?v=20261211-v222-toolbar"></script>
+<script src="js/app/booking-import-ui.js?v=20261211-v222-toolbar"></script>
+<script src="js/app/trainer-audits.js?v=20261211-v222-toolbar"></script>
+<script src="js/app/area-art.js?v=20261211-v222-toolbar"></script>
+<script src="js/app/training-locations.js?v=20261211-v222-toolbar"></script>
+<script src="js/app/branch-switcher.js?v=20261211-v222-toolbar"></script>
+<script src="js/app/work-areas.js?v=20261211-v222-toolbar"></script>
+<script src="js/app/area-tools.js?v=20261211-v222-toolbar"></script>
+<script src="js/app/walkthrough.js?v=20261211-v222-toolbar"></script>
+<script src="js/app/intro-video.js?v=20261211-v222-toolbar"></script>
 <!-- Last before init.js on purpose: the router has to be the outermost show() wrapper. -->
-<script src="js/trainer/week-planner.js?v=20261211-v221-tailored-unlocked"></script>
-<script src="js/app/router.js?v=20261211-v221-tailored-unlocked"></script>
-<script src="js/init.js?v=20261211-v221-tailored-unlocked"></script>
+<script src="js/trainer/week-planner.js?v=20261211-v222-toolbar"></script>
+<script src="js/app/router.js?v=20261211-v222-toolbar"></script>
+<script src="js/init.js?v=20261211-v222-toolbar"></script>
 </body>
 </html>

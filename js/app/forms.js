@@ -98,7 +98,7 @@ function chipMulti(labelText, key, options, labelMap, target, isInjury) {
   note.className = isInjury ? "inj-note" : "zone-note";
   note.textContent = isInjury
     ? "Select any that apply — the engine filters unsafe movements automatically."
-    : "Leave all off to use the full facility, or pick the zones available right now.";
+    : "Leave all off for bodyweight, bands, household and outdoors, or pick the zones available right now.";
 
   wrap.appendChild(label); wrap.appendChild(chips); wrap.appendChild(note);
   return wrap;
@@ -421,7 +421,7 @@ function loadProfileIntoTarget(profile, target) {
     experience: profile.experience, age: profile.age, minutes: profile.minutes || 60,
     trainingStyle: profile.trainingStyle || "auto", cardioMode: profile.cardioMode || "any", cardioModes:normalizeCardioPreferences(profile.cardioModes || profile.cardioMode),
     coachAdjustment: profile.coachAdjustment ? { ...profile.coachAdjustment } : null, readinessTrend:readinessTrendContext(profile),
-    muscles: [...(profile.muscles || [])], injuries: [...(profile.injuries || [])], zones: [...(profile.zones || [])],
+    muscles: [...(profile.muscles || [])], injuries: [...(profile.injuries || [])], /* Blank used to mean the whole library here too. The label now promises a floor; this keeps it. */ zones: (profile.zones && profile.zones.length) ? [...profile.zones] : (typeof PROGRAM_EQUIPMENT_FLOOR !== "undefined" ? [...PROGRAM_EQUIPMENT_FLOOR] : []),
     trainingPhase:profile.trainingPhase || "general", phaseStartedAt:profile.phaseStartedAt || "", availableDays:Number(profile.availableDays) || 3,
     sport:profile.sport || "", sportSchedule:profile.sportSchedule || "", competitionDate:profile.competitionDate || "",
     exercisePreferences:{ ...(profile.exercisePreferences || {}) }, phaseCompoundAnchors:{ ...(profile.phaseCompoundAnchors || {}) },

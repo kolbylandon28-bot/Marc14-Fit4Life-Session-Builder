@@ -99,7 +99,7 @@ function syncProgramDaysToTier(profile) {
    it snap back to starter is what made this unusable. Cleared when the client changes, because
    that is a fresh decision. Owner's call 2026-12-10: offer it, never force it. */
 let programModeChosen = false;
-function chooseProgramMode() { programModeChosen = true; syncProgramMode(); }
+function chooseProgramMode() { programModeChosen = true; syncProgramMode(); /* the entry buttons follow the dropdown, so they have to repaint with it */ paintProgramEntryButtons(); }
 
 function syncProgramMode(preserveDays) {
   const mode = byId("programMode") && byId("programMode").value || "starter", weeks = byId("programWeeks"), days = byId("programDays"), note = byId("programModeNote");
@@ -122,6 +122,8 @@ function syncProgramMode(preserveDays) {
     weeks.disabled = false; if (weeks.value === "3") weeks.value = "8";
     if (note) note.innerHTML = "<b>Ongoing progressive program</b>Primary compounds remain consistent through four-week phases, accessories can rotate every two weeks, and every fourth week includes a formal coach review and fatigue reduction.";
   }
+  /* the entry buttons follow the type, so they settle before anyone sees them */
+  paintProgramEntryButtons();
   return mode;
 }
 function loadProgramProfile() {
@@ -513,7 +515,7 @@ function attachMajorLiftCalibration(days,setup,planId,limit) {
 }
 function programSetupSnapshot(selectedProfile) {
   const cardioModes = normalizeCardioPreferences(programCardioModes), programMode = syncProgramMode(true);
-  const setup = {client:byId("programClient").value.trim() || selectedProfile && selectedProfile.name || "Client",goal:byId("programGoal").value,secondaryGoal:byId("programSecondaryGoal").value,experience:Number(byId("programExp").value) || 1,age:Math.max(18,Math.min(90,Math.round(numberFrom("programAge",30)))),days:Number(byId("programDays").value),weeks:programMode === "starter" ? 3 : Number(byId("programWeeks").value),programMode,starter:programMode === "starter",minutes:Number(byId("programMinutes").value),focus:byId("programFocus").value,trainingStyle:byId("programStyle").value || "auto",cardioMode:cardioModes[0],cardioModes,injuries:[...programFilters.injuries],zones:[...programFilters.zones],profileId:selectedProfile && selectedProfile.id || "",trainingPhase:selectedProfile && selectedProfile.trainingPhase || "general",phaseStartedAt:selectedProfile && selectedProfile.phaseStartedAt || "",availableDays:selectedProfile && selectedProfile.availableDays || Number(byId("programDays").value),sport:selectedProfile && selectedProfile.sport || "",sportSchedule:selectedProfile && selectedProfile.sportSchedule || "",competitionDate:selectedProfile && selectedProfile.competitionDate || "",exercisePreferences:{...(selectedProfile && selectedProfile.exercisePreferences || {})},exercisePrescriptions:{...(selectedProfile && selectedProfile.exercisePrescriptions || {})},exerciseSubstitutions:{...(selectedProfile && selectedProfile.exerciseSubstitutions || {})},limitationAssessments:{...(selectedProfile && selectedProfile.limitationAssessments || {})},phaseCompoundAnchors:{...(selectedProfile && selectedProfile.phaseCompoundAnchors || {})},readinessTrend:readinessTrendContext(selectedProfile),baselineContext:selectedProfile ? baselineGeneratorContext(selectedProfile) : null,templateId:loadedProgramTemplate && loadedProgramTemplate.id || "",templateTitle:loadedProgramTemplate && loadedProgramTemplate.title || ""};
+  const setup = {client:byId("programClient").value.trim() || selectedProfile && selectedProfile.name || "Client",goal:byId("programGoal").value,secondaryGoal:byId("programSecondaryGoal").value,experience:Number(byId("programExp").value) || 1,age:Math.max(18,Math.min(90,Math.round(numberFrom("programAge",30)))),days:Number(byId("programDays").value),weeks:programMode === "starter" ? 3 : Number(byId("programWeeks").value),programMode,starter:programMode === "starter",minutes:Number(byId("programMinutes").value),focus:byId("programFocus").value,trainingStyle:byId("programStyle").value || "auto",cardioMode:cardioModes[0],cardioModes,injuries:[...programFilters.injuries],zones:programZonesForBuild(selectedProfile),profileId:selectedProfile && selectedProfile.id || "",trainingPhase:selectedProfile && selectedProfile.trainingPhase || "general",phaseStartedAt:selectedProfile && selectedProfile.phaseStartedAt || "",availableDays:selectedProfile && selectedProfile.availableDays || Number(byId("programDays").value),sport:selectedProfile && selectedProfile.sport || "",sportSchedule:selectedProfile && selectedProfile.sportSchedule || "",competitionDate:selectedProfile && selectedProfile.competitionDate || "",exercisePreferences:{...(selectedProfile && selectedProfile.exercisePreferences || {})},exercisePrescriptions:{...(selectedProfile && selectedProfile.exercisePrescriptions || {})},exerciseSubstitutions:{...(selectedProfile && selectedProfile.exerciseSubstitutions || {})},limitationAssessments:{...(selectedProfile && selectedProfile.limitationAssessments || {})},phaseCompoundAnchors:{...(selectedProfile && selectedProfile.phaseCompoundAnchors || {})},readinessTrend:readinessTrendContext(selectedProfile),baselineContext:selectedProfile ? baselineGeneratorContext(selectedProfile) : null,templateId:loadedProgramTemplate && loadedProgramTemplate.id || "",templateTitle:loadedProgramTemplate && loadedProgramTemplate.title || ""};
   setup.goals = [setup.goal,setup.secondaryGoal].filter((goal,index,list) => goal && list.indexOf(goal) === index).slice(0,2); return setup;
 }
 function applyProgramDayDefaults(program,profile) {
@@ -525,7 +527,7 @@ function generateCalibrationProgram() {
   if (!requireTrainerMutation("build client calibration workouts")) return null;
   const profiles = loadProfiles(), profileIndex = profiles.findIndex((profile) => profile.id === byId("programProfile").value), profile = profiles[profileIndex]; if (!profile) { showToast("Select a saved client profile first"); return null; }
   const calibrationBlock = equipmentBlockedReason(profile);
-  if (calibrationBlock) { showToast(calibrationBlock); return null; }
+  if (calibrationBlock) showToast(PROGRAM_EQUIPMENT_FLOOR_NOTE);
   // Coaching runs one workout at a time: build a single calibration session that
   // carries the client's next outstanding baseline anchors. Clients training once,
   // twice, or three times a week simply reach a complete baseline over more or
@@ -599,18 +601,48 @@ function buildStarterProgram() { return buildProgramInMode("starter"); }
 function buildReturnProgram() { return buildProgramInMode("return"); }
 
 /* Recommend, never gate. Hiding the other button would mean lying to the dropdown to reach it. */
+/* The Program type dropdown and these two buttons were two ways to say one thing. The dropdown is
+   now the choice; a button appears only when it IS the build for the chosen type.
+   One primary at a time, and it moves to whatever the next step actually is. */
 function paintProgramEntryButtons() {
-  const experience = Number(byId("programExp") && byId("programExp").value || 0);
-  const starter = byId("programStarterBtn"), returning = byId("programReturnBtn");
-  if (starter) starter.classList.toggle("primary", experience === 1);
-  if (returning) returning.classList.toggle("primary", experience > 1);
+  const mode = byId("programMode") && byId("programMode").value || "";
+  const starter = byId("programStarterBtn"), returning = byId("programReturnBtn"), build = byId("programBuildBtn");
+  showProgramButton(starter, mode === "starter");
+  showProgramButton(returning, mode === "return");
+
+  const hasProgram = Boolean(currentProgram);
+  const approved = Boolean(currentProgram && currentProgram.approval && currentProgram.approval.status === "approved");
+  const next = approved ? "programSaveBtn" : hasProgram ? "programApproveBtn"
+    : mode === "starter" ? "programStarterBtn" : mode === "return" ? "programReturnBtn" : "programBuildBtn";
+  ["programStarterBtn","programReturnBtn","programBuildBtn","programCalibrationBtn",
+   "programApproveBtn","programPrintBtn","programSaveBtn","programSaveOnlyBtn"].forEach((id) => {
+    const button = byId(id);
+    if (button) button.classList.toggle("primary", id === next);
+  });
+  if (build) build.hidden = mode === "starter" || mode === "return";
+}
+
+/* What we build from when nobody has said what the client can train with. Silence used to mean
+   the whole library - barbells, racks, platforms - which is the wrong guess for someone training
+   in a garage. These four are what almost anyone has, and they carry 130 of the library's rows,
+   so the programme is real rather than a stub. Ticking any chip replaces this entirely. */
+const PROGRAM_EQUIPMENT_FLOOR = ["bodyweight", "band", "household", "outdoor"];
+const PROGRAM_EQUIPMENT_FLOOR_NOTE = "No equipment recorded - built from bodyweight, bands, household and outdoors. Tick what they have to widen it.";
+
+/* Ticked chips win. With nothing ticked and nothing recorded, the floor - not the whole library.
+   Both entry points go through here so the two can never drift. */
+function programZonesForBuild(profile) {
+  if (programFilters.zones.length) return [...programFilters.zones];
+  return equipmentBlockedReason(profile) ? [...PROGRAM_EQUIPMENT_FLOOR] : [];
 }
 
 function generateProgram() {
   const selectedProfile = loadProfiles().find((profile) => profile.id === byId("programProfile").value);
   if (!selectedProfile) { showToast("Select a saved client profile before building a tailored program"); return null; }
+  /* Was a refusal. Nothing is built until this is answered was the old rule; the owner's call is
+     that a missing answer narrows the plan instead of stopping it. */
   const equipmentBlock = equipmentBlockedReason(selectedProfile);
-  if (equipmentBlock) { showToast(equipmentBlock); return null; }
+  if (equipmentBlock) showToast(PROGRAM_EQUIPMENT_FLOOR_NOTE);
   /* Calibration refines a programme; it does not make one possible. applyBaselineToSession
      (personalization.js:104) returns the session untouched when no baseline is verified, so an
      unmeasured client gets a sound standard programme rather than nothing. Owner's call
@@ -632,7 +664,7 @@ function generateProgram() {
     minutes: Number(byId("programMinutes").value) || sessionMinutesForProfile(selectedProfile),
     focus: byId("programFocus").value,
     trainingStyle: byId("programStyle").value || "auto", cardioMode: cardioModes[0], cardioModes,
-    injuries: [...programFilters.injuries], zones: [...programFilters.zones],
+    injuries: [...programFilters.injuries], zones: programZonesForBuild(selectedProfile),
     profileId:selectedProfile && selectedProfile.id || "", trainingPhase:selectedProfile && selectedProfile.trainingPhase || "general", phaseStartedAt:selectedProfile && selectedProfile.phaseStartedAt || "", availableDays:selectedProfile && selectedProfile.availableDays || Number(byId("programDays").value), sport:selectedProfile && selectedProfile.sport || "", sportSchedule:selectedProfile && selectedProfile.sportSchedule || "", competitionDate:selectedProfile && selectedProfile.competitionDate || "", exercisePreferences:{ ...(selectedProfile && selectedProfile.exercisePreferences || {}) }, exercisePrescriptions:{ ...(selectedProfile && selectedProfile.exercisePrescriptions || {}) }, exerciseSubstitutions:{ ...(selectedProfile && selectedProfile.exerciseSubstitutions || {}) }, limitationAssessments:{ ...(selectedProfile && selectedProfile.limitationAssessments || {}) }, phaseCompoundAnchors:{ ...(selectedProfile && selectedProfile.phaseCompoundAnchors || {}) }, readinessTrend:readinessTrendContext(selectedProfile),
     baselineContext:baselineGeneratorContext(selectedProfile), templateId:loadedProgramTemplate && loadedProgramTemplate.id || "", templateTitle:loadedProgramTemplate && loadedProgramTemplate.title || "",
   };
@@ -1061,13 +1093,23 @@ function focusedProgramWorkspaceHtml(program,savedAssignments,approved,starter) 
   const selectedDay = '<article class="focused-program-detail"><header class="focused-program-day-head"><div><div class="result-label">Week ' + week.number + ' · Day ' + (focusedProgramDayIndex + 1) + ' of ' + week.days.length + '</div><h3>' + escapeHtml(day.name) + '</h3><p>' + escapeHtml(day.purpose || week.phase && week.phase.directive || 'Complete the phases in order and preserve the assigned technique, effort, and rest targets.') + '</p><div class="focused-program-day-meta"><span>' + escapeHtml(calibrationMode) + '</span><span>' + blocks.length + ' phases</span><span>' + exerciseCount + ' exercises</span><span>' + escapeHtml(String(program.setup.minutes || 60)) + ' min target</span></div></div><div class="tool-actions"><button class="small-btn" type="button" onclick="openProgramStructureEditor(' + focusedProgramWeekIndex + ',' + focusedProgramDayIndex + ',null)">Edit workout details</button><button class="small-btn primary" type="button" onclick="openProgramDayRework(' + focusedProgramWeekIndex + ',' + focusedProgramDayIndex + ')">Regenerate this workout</button><button class="small-btn" type="button" onclick="printProgram()">Print program</button></div></header><div class="focused-program-phases">' + blocks.map((block,index) => programBlockHtml(block,focusedProgramWeekIndex,focusedProgramDayIndex,index)).join('') + '</div><footer class="focused-program-day-foot"><div class="program-day-assignment ' + (assigned ? 'done' : '') + '">' + (assigned ? 'Registered to client' : 'Not assigned yet') + '</div>' + (approved && !program.calibration ? '<button class="small-btn primary" type="button" onclick="saveAndAssignCurrentProgram(' + week.number + ')">Assign all of Week ' + week.number + '</button>' : '<span class="result-note">' + (program.calibration ? 'Use the calibration-week assignment button above to keep the full first week together.' : 'Coach approval is required before assignment.') + '</span>') + '</footer></article>';
   return '<section class="focused-program-workspace">' + weekTabs + checkpoint + '<div class="focused-program-shell">' + dayRail + selectedDay + '</div></section>';
 }
+/* A greyed button still asks to be read, and four of them crowd out the one that matters. A control
+   that cannot do anything yet is not shown at all; it appears at the step where it applies. */
+function showProgramButton(button, shown) {
+  if (!button) return;
+  button.hidden = !shown;
+  button.disabled = !shown;
+  button.setAttribute("aria-disabled", String(!shown));
+}
+
 function syncProgramActionControls() {
   const hasProgram = Boolean(currentProgram), approved = Boolean(currentProgram && currentProgram.approval && currentProgram.approval.status === "approved");
   const approve = byId("programApproveBtn"), print = byId("programPrintBtn"), assign = byId("programSaveBtn"), saveOnly = byId("programSaveOnlyBtn");
-  if (approve) approve.disabled = !hasProgram || approved;
-  if (print) print.disabled = !hasProgram;
-  if (assign) { assign.disabled = !approved; assign.setAttribute("aria-disabled",String(!approved)); }
-  if (saveOnly) { saveOnly.disabled = !approved; saveOnly.setAttribute("aria-disabled",String(!approved)); }
+  showProgramButton(approve, hasProgram && !approved);
+  showProgramButton(print, hasProgram);
+  showProgramButton(assign, approved);
+  showProgramButton(saveOnly, approved);
+  paintProgramEntryButtons();
   return approved;
 }
 function renderProgram() {
