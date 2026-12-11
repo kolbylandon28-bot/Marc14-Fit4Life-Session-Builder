@@ -188,7 +188,7 @@ const auditTrainerNewKey = (name) => "n-" + String(name || "trainer").trim().toL
 const trainerEmailOf = (trainer) => auditTrainerKey((trainer && trainer.email) || "");
 const trainerHasEmail = (trainer) => trainerEmailOf(trainer).indexOf("@") > 0;
 const auditNewId = (prefix) => prefix + "-" + Date.now() + "-" + Math.random().toString(16).slice(2);
-const auditToday = () => new Date().toISOString().slice(0, 10);
+const auditToday = () => calendarDateKey(new Date());
 
 function auditsForTrainer(key) {
   return loadTrainerAudits().filter((audit) => audit.trainerKey === key).sort((a, b) => String(b.date).localeCompare(String(a.date)));

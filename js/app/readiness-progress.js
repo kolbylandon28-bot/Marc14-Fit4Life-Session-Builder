@@ -159,7 +159,7 @@ function updateGoalContractFields() {
   if (type && label && !label.value.trim()) label.value = defaults.label || "";
   if (type && unit && !unit.value.trim()) unit.value = defaults.unit || "";
   if (type === "sessions_week" && baseline && !baseline.value) baseline.value = "0";
-  const date = byId("intakeGoalTargetDate"); if (date) date.min = new Date().toISOString().slice(0,10);
+  const date = byId("intakeGoalTargetDate"); if (date) date.min = calendarDateKey(new Date());
 }
 function goalContractDateLabel(contract,progress) {
   if (!contract.targetDate) return "Date not set";

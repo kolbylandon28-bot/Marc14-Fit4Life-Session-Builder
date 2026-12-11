@@ -1040,7 +1040,7 @@ function weeklyBalancePanelHtml(weekStartKey,events) {
 // data, two questions - so the signal is generated once, here, and routed there.
 function calendarDayOffsetKey(offset) {
   const date = new Date(); date.setHours(12,0,0,0); date.setDate(date.getDate() + offset);
-  return date.toISOString().slice(0,10);
+  return calendarDateKey(date);
 }
 // A booked session with nothing built, close enough that it matters today.
 function upcomingSessionAttentionItems() {

@@ -2581,3 +2581,52 @@ body:not(.coach-shell-on) .phone-only-help.show{display:inline-flex!important;al
 /* The second tab is hidden by script on gates that take no sign-ups, and a fixed 1fr 1fr left a
    dead half-row beside a lone tab. auto-fit collapses the empty track; two tabs still split. */
 .cloud-auth-tabs{grid-template-columns:repeat(auto-fit,minmax(0,1fr))}
+
+/* ---- Programme phase track (client profile) ----------------------------------------------
+   Phases are bands whose WIDTH is their length in weeks, and the current week is marked by
+   POSITION. Both are deliberate: position and length are the two things the eye judges most
+   accurately, while colour saturation is near the bottom - so progress is never carried by how
+   bright something is. Every status also carries a glyph and a screen-reader word, so colour is
+   reinforcement and never the only signal.
+   Heights are min-height throughout: a fixed height clips once a reader bumps line spacing. */
+.phase-track-panel{display:grid;gap:12px}
+.phase-track-now{margin:2px 0 0;font:600 13px var(--body);color:var(--text);letter-spacing:.01em}
+.phase-track-directive{margin:0;font:400 12.5px/1.5 var(--body);color:var(--text-dim)}
+
+.phase-bands{display:flex;gap:3px;margin:0;padding:0;list-style:none}
+.phase-band{min-height:26px;display:flex;align-items:center;justify-content:center;padding:0 8px;
+  background:var(--slate-2);border:1px solid var(--line);border-radius:var(--r-sm);
+  box-shadow:var(--lift);overflow:hidden}
+.phase-band span{font:700 10px var(--display);letter-spacing:var(--disp-ls);text-transform:uppercase;
+  color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* A deload is a different KIND of week, not a lesser one: hatching says so without a second hue. */
+.phase-band.deload{background:
+  repeating-linear-gradient(135deg,var(--slate-2) 0 6px,var(--slate-1) 6px 12px)}
+
+.phase-weeks{display:flex;gap:3px;margin:0;padding:0;list-style:none;overflow-x:auto}
+.phase-week{flex:1;min-width:34px;min-height:52px;display:grid;gap:5px;justify-items:center;
+  align-content:start;padding:7px 3px;background:var(--slate-1);border:1px solid var(--line);
+  border-radius:var(--r-sm)}
+.phase-week-no{font:700 10px var(--mono);color:var(--text-faint);letter-spacing:.02em}
+.phase-week.done{background:var(--slate-2)}
+.phase-week.done .phase-week-no{color:var(--text-dim)}
+/* The current week is found by position and by a solid edge, not by being a brighter colour. */
+.phase-week.now{border-color:var(--blue-bright);box-shadow:0 0 0 1px var(--blue-bright) inset}
+.phase-week.now .phase-week-no{color:var(--blue-bright)}
+.phase-week.ahead{background:transparent;border-style:dashed}
+
+.phase-ticks{display:flex;flex-wrap:wrap;gap:3px;justify-content:center;margin:0;padding:0;list-style:none}
+.phase-tick{min-width:15px;min-height:15px;display:grid;place-items:center;border-radius:4px;
+  padding:1px;font:700 9px var(--mono);line-height:1;border:1px solid var(--line);color:var(--text-faint)}
+.phase-tick.completed,.phase-tick.reviewed{background:var(--blue-bright);border-color:var(--blue-bright);color:var(--app-bg)}
+.phase-tick.missed{background:transparent;border-color:var(--danger);color:var(--danger)}
+.phase-tick.in_progress{border-color:var(--blue-bright);color:var(--blue-bright)}
+.phase-tick.assigned{background:var(--slate-3)}
+.phase-tick.rest{opacity:.3}
+
+@media(max-width:620px){
+  /* The heading already says "Week 2 of 4" in words, so the track may scroll without hiding
+     anything a trainer needs. */
+  .phase-weeks,.phase-bands{overflow-x:auto;scrollbar-width:thin}
+  .phase-week{min-width:38px}
+}

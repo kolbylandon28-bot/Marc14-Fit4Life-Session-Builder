@@ -813,7 +813,7 @@ function membershipWeekStartKey(value) {
   if (Number.isNaN(date.getTime())) return "";
   date.setHours(12,0,0,0);
   date.setDate(date.getDate() - (date.getDay() === 0 ? 6 : date.getDay() - 1));
-  return date.toISOString().slice(0,10);
+  return calendarDateKey(date);
 }
 
 function assignmentsForClient(clientOrProfileId) {

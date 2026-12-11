@@ -264,7 +264,7 @@
       .filter((client) => ["cancelled","expired"].includes(client.status));
     let retired = 0;
     if (leaving.length) {
-      const todayKey = new Date().toISOString().slice(0,10);
+      const todayKey = calendarDateKey(new Date());
       const byBooking = new Map(profiles.filter((p) => p.bookingEmail || p.email)
         .map((p) => [String(p.bookingEmail || p.email).toLowerCase(), p.id]));
       const events = loadCalendarEvents().map((event) => {
@@ -385,7 +385,7 @@
     const today = new Date(); today.setHours(12,0,0,0);
     const delta = (weekday - today.getDay() + 7) % 7;
     const when = new Date(today.getTime()); when.setDate(today.getDate() + delta + weeksAhead * 7);
-    return when.getFullYear() + "-" + String(when.getMonth() + 1).padStart(2,"0") + "-" + String(when.getDate()).padStart(2,"0");
+    return calendarDateKey(when);
   }
 
   // The days they are with a trainer come from the export. Solo workouts are placed on the

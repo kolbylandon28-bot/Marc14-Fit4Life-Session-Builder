@@ -1155,7 +1155,7 @@ function programScheduleBase(trainingDays) {
   return monday;
 }
 function scheduledDateForProgram(base,weekNumber,weekday) {
-  const date = new Date(base); date.setDate(base.getDate() + (Number(weekNumber) - 1) * 7 + Number(weekday) - 1); return date.toISOString().slice(0,10);
+  const date = new Date(base); date.setDate(base.getDate() + (Number(weekNumber) - 1) * 7 + Number(weekday) - 1); return calendarDateKey(date);
 }
 function programAssignmentFailure(message) {
   assignProgramWeeks.lastError = message;
@@ -1213,7 +1213,7 @@ function saveAndAssignCurrentProgram(scope) {
   if (!currentProgram.approval || currentProgram.approval.status !== "approved") { showToast("Coach approval is required before assigning this program"); return null; }
   if (!currentProgram.scheduleStart) {
     const profile = loadProfiles().find((item) => item.id === currentProgram.profileId || item.id === currentProgram.setup.profileId) || loadProfiles().find((item) => clientMatches(item.name,currentProgram.setup.client));
-    const start = programScheduleBase(inferredTrainingDays(profile,currentProgram.setup.days)); currentProgram.scheduleStart = start.toISOString().slice(0,10);
+    const start = programScheduleBase(inferredTrainingDays(profile,currentProgram.setup.days)); currentProgram.scheduleStart = calendarDateKey(start);
   }
   const saved = saveCurrentProgram(true); if (!saved) return null;
   let weeks = saved.weeks.map((week) => Number(week.number));

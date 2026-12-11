@@ -8,7 +8,8 @@ let areaToolsState = { entries: [], shifts: [], tasks: [], events: [], files: []
 let areaFilesOpen = { category: "", editing: "" };
 
 const asDate = (value) => value ? new Date(value) : null;
-const dayKey = (value) => { const date = asDate(value); return date ? date.toISOString().slice(0, 10) : ""; };
+// Local day, not UTC: an evening shift must not land on tomorrow. A date column is already a day.
+const dayKey = (value) => { const text = String(value == null ? "" : value); if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.slice(0, 10); const date = asDate(value); return date ? calendarDateKey(date) : ""; };
 const clockTime = (value) => { const date = asDate(value); return date ? date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : ""; };
 const dayLabel = (value) => { const date = asDate(/^\d{4}-\d{2}-\d{2}$/.test(String(value)) ? value + "T12:00:00" : value); return date ? date.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }) : ""; };
 const hoursBetween = (from, to) => { const start = asDate(from), end = asDate(to) || new Date(); return start ? Math.max(0, (end - start) / 3600000) : 0; };

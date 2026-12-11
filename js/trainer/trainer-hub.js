@@ -604,7 +604,8 @@ function trainerClientOverviewContent(analysis,filtered) {
   const profile = analysis.profile, messages = profile ? loadClientMessages(profile.id) : [], checkins = profile ? checkInsForProfile(profile.id) : [];
   const waitingCheckins = checkins.filter((item) => !item.reviewedAt).length, latestMessage = messages[0], clientWaiting = latestMessage && messageSenderRole(latestMessage) === "client";
   const recentPain = analysis.workouts.find((entry) => entry.data && ["mild","changed","stopped"].includes(entry.data.pain));
-  return (typeof clientWeekCalendarHtml === "function" ? clientWeekCalendarHtml(profile) : "")
+  return (typeof clientPhaseTrackHtml === "function" ? clientPhaseTrackHtml(profile) : "")
+    + (typeof clientWeekCalendarHtml === "function" ? clientWeekCalendarHtml(profile) : "")
     + summaryMetricsHtml(filtered)
     + '<div class="client-overview-grid"><section class="analysis-panel client-recent-panel"><div class="analysis-panel-head"><div><h4 class="analysis-section-title">Recent workout activity</h4><p>The latest completed sessions and logged efforts, without extra setup screens.</p></div><button class="tiny-btn" onclick="setTrainerSummaryTab(\'workouts\')">Full history</button></div>' + sessionTimelineHtml(filtered.sessions,3) + '</section>'
     + '<aside class="analysis-panel client-focus-panel"><div class="client-focus-label">Coach focus</div><h4>' + escapeHtml(analysis.priority) + '</h4><div class="client-signal-list"><div><span>Coverage</span><b>' + escapeHtml(trainerClientOwnershipLabel(profile)) + '</b></div><div><span>Messages</span><b>' + (clientWaiting ? 'Client reply waiting' : messages.length ? 'Up to date' : 'No messages yet') + '</b></div><div><span>Check-ins</span><b>' + (waitingCheckins ? waitingCheckins + ' waiting for review' : checkins.length ? 'Up to date' : 'No check-ins yet') + '</b></div><div><span>Pain reports</span><b>' + (recentPain ? 'Review latest report' : 'No active report in recent workouts') + '</b></div></div><div class="tool-actions"><button class="small-btn primary" onclick="openSelectedClientSession()">Build next workout</button><button class="small-btn" onclick="setTrainerSummaryTab(\'messages\')">Message client</button></div></aside></div>';
@@ -735,7 +736,7 @@ function openInBodyModal() {
   pendingInBodyFile = null; byId("inBodyFile").value = ""; byId("inBodyFileStatus").textContent = "PDF and image files are stored on this device; enter their result values below.";
   [...INBODY_NUMERIC_IDS,...INBODY_TEXT_IDS].forEach((id) => { byId(id).value = ""; }); byId("inBodySex").value = "";
   ["inBodySameTime","inBodyHydration","inBodyRestroom","inBodyNoExercise"].forEach((id) => { byId(id).checked = false; });
-  const now = new Date(), profile = trainerProfileFor(selectedTrainerClient); byId("inBodyDate").value = now.toISOString().slice(0,10); byId("inBodyTime").value = now.toTimeString().slice(0,5); byId("inBodyUnit").value = "lb"; if (profile && profile.age) byId("inBodyAge").value = profile.age; byId("inBodyModal").classList.add("open");
+  const now = new Date(), profile = trainerProfileFor(selectedTrainerClient); byId("inBodyDate").value = calendarDateKey(now); byId("inBodyTime").value = now.toTimeString().slice(0,5); byId("inBodyUnit").value = "lb"; if (profile && profile.age) byId("inBodyAge").value = profile.age; byId("inBodyModal").classList.add("open");
 }
 function closeInBodyModal() { byId("inBodyModal").classList.remove("open"); pendingInBodyFile = null; }
 function parseCsvRow(line) {
@@ -773,7 +774,10 @@ function applyInBodyImport(record) {
   };
   let found = 0;
   Object.entries(fields).forEach(([id, aliases]) => { const value = looseNumber(importedValue(map, aliases)); if (value != null) { byId(id).value = value; found += 1; } });
-  const date = importedValue(map, ["test date","scan date","date"]); if (date) { const parsed = new Date(date); if (Number.isFinite(parsed.getTime())) byId("inBodyDate").value = parsed.toISOString().slice(0,10); }
+  // A date-only cell is already the scan day; anything with a clock in it is read as local.
+  const date = importedValue(map, ["test date","scan date","date"]); if (date) { const text = String(date).trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(text)) byId("inBodyDate").value = text.slice(0,10);
+    else { const parsed = new Date(text); if (Number.isFinite(parsed.getTime())) byId("inBodyDate").value = calendarDateKey(parsed); } }
   const textFields = { inBodyClientId:["inbody id","client id","subject id","subjectinbodyid"], inBodyHeight:["height","subjectheight"], inBodyTime:["test time","scan time","subjecttesttime"], inBodySex:["sex","gender","subjectsex"] };
   Object.entries(textFields).forEach(([id,aliases]) => { const value = importedValue(map,aliases); if (value != null && value !== "") byId(id).value = String(value); });
   const age = looseNumber(importedValue(map,["age","subjectage"])); if (age != null) byId("inBodyAge").value = age;

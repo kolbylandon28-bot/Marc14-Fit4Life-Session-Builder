@@ -621,11 +621,8 @@ function activeWorkoutUnits(session,shortened) {
   });
   return units;
 }
-function localDayKey(value) {
-  const date = value ? new Date(value) : new Date();
-  if (Number.isNaN(date.getTime())) return "";
-  return [date.getFullYear(),String(date.getMonth() + 1).padStart(2,"0"),String(date.getDate()).padStart(2,"0")].join("-");
-}
+// One implementation of "which day is it" lives in action-calendar.js.
+function localDayKey(value) { return calendarDateKey(value || Date.now()); }
 function startActiveWorkout(profileId,shortened,assignmentId) {
   const profile = loadProfiles().find((item) => item.id === profileId), assignments = loadAssignedWorkouts(), selected = assignmentId ? assignments.find((item) => item.id === assignmentId && item.profileId === profileId) : assignmentForClient(profileId), assignmentIndex = selected ? assignments.findIndex((item) => item.id === selected.id) : -1; if (!profile || assignmentIndex < 0) { showToast('No coach-approved workout is assigned yet'); return null; }
   if (["completed","reviewed"].includes(assignmentStatus(assignments[assignmentIndex]))) { showToast('That workout is already complete. Choose the next scheduled workout.'); return null; }
@@ -687,9 +684,9 @@ function nextTrainingDate(profile) {
   for (let ahead = 0; ahead < 7 && wanted.size; ahead++) {
     const probe = new Date(today); probe.setDate(today.getDate() + ahead);
     // inferredTrainingDays is 1=Monday..6=Saturday; getDay() is 0=Sunday.
-    if (wanted.has(probe.getDay() === 0 ? 7 : probe.getDay())) return probe.toISOString().slice(0, 10);
+    if (wanted.has(probe.getDay() === 0 ? 7 : probe.getDay())) return calendarDateKey(probe);
   }
-  return today.toISOString().slice(0, 10);
+  return calendarDateKey(today);
 }
 function activeAssignmentSupervision() {
   try {
@@ -1369,7 +1366,7 @@ function openCoachDestination(destination) {
 }
 function coachCalendarWeek() {
   const today = new Date(), monday = new Date(today); monday.setHours(12,0,0,0); monday.setDate(today.getDate() - (today.getDay() === 0 ? 6 : today.getDay() - 1));
-  return TRAINING_WEEKDAYS.map(([weekday,label]) => { const date = new Date(monday); date.setDate(monday.getDate() + weekday - 1); return {weekday,label,date,dateKey:date.toISOString().slice(0,10)}; });
+  return TRAINING_WEEKDAYS.map(([weekday,label]) => { const date = new Date(monday); date.setDate(monday.getDate() + weekday - 1); return {weekday,label,date,dateKey:calendarDateKey(date)}; });
 }
 function openCalendarClient(profileId,tab) {
   const profile = loadProfiles().find((item) => item.id === profileId); if (!profile) return;

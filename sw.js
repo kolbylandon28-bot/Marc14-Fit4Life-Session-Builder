@@ -1,5 +1,5 @@
-const CACHE_NAME = "fit4life-shell-2026-12-10-v216-followup-queue";
-const ASSET_VERSION = "20261210-v216-followup-queue";
+const CACHE_NAME = "fit4life-shell-2026-12-11-v217-phase-track";
+const ASSET_VERSION = "20261211-v217-phase-track";
 const SHELL = [
   "/",
   "/index.html",
@@ -43,6 +43,7 @@ const SHELL = [
   "/js/app/calculations-timers.js?v=" + ASSET_VERSION,
   "/js/engine/multiweek-programs.js?v=" + ASSET_VERSION,
   "/js/app/readiness-progress.js?v=" + ASSET_VERSION,
+  "/js/trainer/client-phase-track.js?v=" + ASSET_VERSION,
   "/js/trainer/trainer-hub.js?v=" + ASSET_VERSION,
   "/js/trainer/coaching-support.js?v=" + ASSET_VERSION,
   "/js/trainer/week-planner.js?v=" + ASSET_VERSION,
