@@ -450,28 +450,13 @@ function updateCoachAttentionItem(id,status) {
   showToast(status === "snoozed" ? "Reminder snoozed until tomorrow" : "Attention item marked handled");
   return true;
 }
-function renderTrainerAttention() {
-  const attention = trainerAttentionSnapshot(), panel = byId("trainerAttentionPanel");
-  if (typeof syncCoachMoreBadge === "function") setTimeout(syncCoachMoreBadge,0);
-  document.querySelectorAll("[data-attention-badge]").forEach((badge) => {
-    const key = badge.dataset.attentionBadge, count = key === "messages" ? attention.unanswered.length : key === "reviews" ? attention.reviews : attention.trainerRequests.length;
-    badge.textContent = count > 99 ? "99+" : String(count); badge.classList.toggle("show",count > 0);
-  });
-  if (typeof syncRoleGovernanceControls === "function") syncRoleGovernanceControls();
-  if (!panel) return attention;
-  const ownerAccessCard = window.fit4lifeCloudRole === "owner"
-    ? '<button class="attention-card" onclick="openCoachDestination(\'access\')"><span>Trainer requests</span><b>' + attention.trainerRequests.length + '</b><p>Only an owner can grant or remove staff access.</p></button>'
-    : '<button class="attention-card" onclick="openCoachDestination(\'approvals\')"><span>Owner requests</span><b>' + attention.ownerRequests.length + '</b><p>Submit and track changes that require owner approval.</p></button>';
-  panel.innerHTML =
-    '<button class="attention-card ' + (attention.unanswered.length ? 'urgent' : '') + '" onclick="openCoachDestination(\'messages\')"><span>Unanswered messages</span><b>' + attention.unanswered.length + '</b><p>' + (attention.unanswered.length ? 'Clients are waiting for a trainer reply.' : 'No client is waiting on a reply.') + '</p></button>' +
-    '<button class="attention-card ' + (attention.reviews ? 'urgent' : '') + '" onclick="openCoachDestination(\'calendar\')"><span>Reviews waiting</span><b>' + attention.reviews + '</b><p>' + attention.assignmentReviews.length + ' workout · ' + attention.checkinReviews.length + ' check-in · ' + attention.receiptRequests.length + ' progress update' + (attention.recoveryOverdue.length ? ' · ' + attention.recoveryOverdue.length + ' recovery overdue' : '') + '</p></button>' +
-    '<button class="attention-card positive" onclick="openCoachDestination(\'messages\')"><span>Recognition due</span><b>' + attention.recognition.length + '</b><p>Recent effort with no coach acknowledgement yet.</p></button>' +
-    ownerAccessCard +
-    '<section class="attention-command"><div class="attention-command-head"><div><h3>Who needs me next?</h3><p>Safety and unanswered communication come first, then required reviews, expiring plans, recognition, and inactive-client follow-up.</p></div><span class="attention-command-count">' + attention.items.length + '</span></div><div class="attention-queue">' +
-    (attention.items.slice(0,12).map((item) => { const claim = typeof activeCoachTaskClaim === "function" ? activeCoachTaskClaim(item.id) : null, mine = claim && claim.handlerUserId === currentAccountIdentity().id, claimCopy = typeof coachTaskClaimText === "function" ? coachTaskClaimText(item.id) : ""; return '<article class="attention-item ' + escapeHtml(item.urgency) + (claim ? ' claimed' : '') + '"><i class="attention-priority" aria-hidden="true"></i><div class="attention-person"><b>' + escapeHtml(item.client || "Workspace") + (item.primaryCoach ? ' · Primary' : '') + '</b><span>' + escapeHtml(item.trainer || "Coaching team") + ' · waiting ' + escapeHtml(attentionWaitingLabel(item.createdAt)) + (claimCopy ? ' · ' + escapeHtml(claimCopy) : '') + '</span></div><div class="attention-reason"><b>' + escapeHtml(item.label) + '</b><span>' + escapeHtml(item.detail) + '</span></div><div class="attention-item-actions"><button class="mini-btn primary" onclick="claimCoachTask(\'' + escapeHtml(item.id) + '\',\'' + escapeHtml(item.profileId || "") + '\',\'' + escapeHtml(item.kind) + '\',\'' + escapeHtml(item.client || "") + '\',true)">' + (claim ? mine ? 'Open' : 'Take over' : 'Handle this') + '</button><button class="mini-btn" onclick="updateCoachAttentionItem(\'' + escapeHtml(item.id) + '\',\'snoozed\')">Tomorrow</button><button class="mini-btn" onclick="updateCoachAttentionItem(\'' + escapeHtml(item.id) + '\',\'done\')">Handled</button></div></article>'; }).join("") || '<div class="attention-empty"><b>No client is waiting on the coaching team.</b><br>New pain reports, messages, reviews, recognition opportunities, and expiring programs will appear here.</div>') +
-    '</div></section>';
-  return attention;
-}
+/* The real one is v6RenderTrainerAttention (action-calendar.js), which loads after this file
+   and replaces the binding. A 26-line version used to sit here that could never run and was
+   still being maintained. It is not kept as a fallback - it needed four helpers that only
+   exist in action-calendar.js, so it would have thrown anyway.
+   This stub exists only so the binding is always defined: show() (navigation.js) calls it
+   unguarded, and an undefined call there would stop every navigation in the app. */
+function renderTrainerAttention() { return typeof trainerAttentionSnapshot === "function" ? trainerAttentionSnapshot() : null; }
 function sendClientMessage() {
   const profile = activeClientProfile(), input = byId('clientMessageInput'); if (!profile || !input || !input.value.trim()) return;
   const identity = currentAccountIdentity(), messages = loadLocalArray(CLIENT_MESSAGES_KEY), body = input.value.trim();

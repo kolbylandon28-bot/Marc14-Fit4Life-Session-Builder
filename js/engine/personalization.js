@@ -63,13 +63,17 @@ function renderProgramBaselineGate() {
   const out = byId("programBaselineGate"), profile = loadProfiles().find((item) => item.id === (byId("programProfile") && byId("programProfile").value));
   const build = byId("programBuildBtn"), calibration = byId("programCalibrationBtn"); if (!out) return null;
   if (!profile) {
-    out.dataset.status = "missing"; out.innerHTML = '<div class="baseline-gate-copy"><span>Personalization baseline</span><h4>Select a client to check baseline readiness</h4><p>Tailored programming unlocks after useful first-workout calibration and coach verification.</p></div>';
+    out.dataset.status = "missing"; out.innerHTML = '<div class="baseline-gate-copy"><span>Personalization baseline</span><h4>Select a client to check baseline readiness</h4><p>Select a client to see what calibration would add. Tailored programming does not require it.</p></div>';
     if (build) build.disabled = true; if (calibration) calibration.disabled = true; return null;
   }
   const state = baselineStateForProfile(profile), established = state.status === "established", reviewable = state.status === "provisional";
   const copy = established ? "Verified calibration results can now guide starting loads, effort, exercise familiarity, cardio pacing, and initial volume." : reviewable ? "The required observations were collected. Review the client’s pain response, confidence, effort, and exercise fit before unlocking tailored programming." : state.status === "planned" ? "The first workout is already set to collect the missing information without turning the visit into a testing-only session." : state.status === "due" ? "The client’s goals changed. Recheck only the missing goal-specific domains before the next tailored phase." : "Build one useful calibration workout for a once-weekly client, or split the anchors across two useful workouts when the client trains more often.";
   out.dataset.status = state.status; out.innerHTML = '<div class="baseline-gate-copy"><span>Personalization baseline · ' + escapeHtml(state.status) + '</span><h4>' + escapeHtml(baselineStatusTitle(state.status)) + '</h4><p>' + escapeHtml(copy) + '</p>' + baselineDomainChipsHtml(state) + '</div><div class="baseline-gate-actions">' + (reviewable || established ? '<button class="small-btn ' + (reviewable ? 'primary' : '') + '" onclick="openBaselineReview(\'' + escapeHtml(profile.id) + '\')">' + (reviewable ? 'Review evidence' : 'View baseline') + '</button>' : '') + (!established ? '<button class="small-btn" onclick="generateCalibrationProgram()">' + (state.status === 'planned' ? 'Rebuild calibration' : 'Build calibration') + '</button>' : '') + '</div>';
-  if (build) build.disabled = !established; if (calibration) calibration.disabled = established; return state;
+  /* Owner's call 2026-12-10: offer calibration, never require it. The refusals in the build,
+     approve and assign paths became toasts then; this disable was missed and kept the button dead.
+     A programme built with no baseline prescribes sets and effort, never loads - the load is picked
+     at workout time from history, and with none the client is told to establish one instead. */
+  if (build) build.disabled = false; if (calibration) calibration.disabled = established; return state;
 }
 function baselineClientCardHtml(profile) {
   const state = baselineStateForProfile(profile), established = state.status === "established", reviewable = state.status === "provisional";

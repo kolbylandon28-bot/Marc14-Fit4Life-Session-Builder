@@ -144,45 +144,68 @@ function renderProfileRequests() {
     actions.append(approve,dismiss); card.append(name,username,actions); container.appendChild(card);
   });
 }
-function insightNames(names, empty) { return names.length ? names.slice(0,3).join(", ") + (names.length > 3 ? " +" + (names.length - 3) + " more" : "") : empty; }
-function renderCoachInsights() {
-  const container = byId("coachInsights"); if (!container) return;
-  const names = trainerClientNames(), now = Date.now(), safety = [], progression = [], followUp = [], formalDue = loadProfiles().filter((profile) => formalReviewStatus(profile).due).map((profile) => profile.name), awaiting = loadAssignedWorkouts().filter((item) => assignmentStatus(item) === "completed").map((item) => item.client), checkinWaiting = loadCheckIns().filter((item) => !item.reviewedAt).map((item) => item.client).filter((name,index,names) => names.indexOf(name) === index), automationClients = loadAutomationAlerts().map((item) => item.client).filter((name,index,names) => name && names.indexOf(name) === index);
-  names.forEach((name) => {
-    const entries = trainerEntriesFor(name), latestReviewEntry = entries.find((entry) => entry.type === "workout" && entry.data), latest = entries[0];
-    const review = latestReviewEntry && latestReviewEntry.data;
-    if (review && ["changed","stopped"].includes(review.pain)) safety.push(name);
-    if (review && recommendedCoachAction(review) === "progress") progression.push(name);
-    if (!latest || now - new Date(latest.date).getTime() > 21 * 86400000) followUp.push(name);
+/* ---------- roster triage ----------
+   Replaces four KPI tiles and seven insight cards that each computed their own answer to
+   "who needs me". They disagreed: a client flagged a fortnight ago and clean since counted
+   in the KPI (every review ever), not in the Pain-trend insight (latest review only), and
+   not in the dashboard's Safety counter. Three screens, three numbers, one client.
+
+   Everything here reads trainerAttentionSnapshot(), which is what the dashboard queue, the
+   rail badges and the per-row badge already read. The urgency threshold is the badge's
+   threshold on purpose: a name in this strip always has a badge on its row below. */
+let trainerTriageOnly = false;
+let trainerTriageWaiting = null;
+const TRIAGE_URGENCY_ORDER = { urgent:0, high:1, normal:2 };
+function trainerTriageClients() {
+  if (typeof trainerAttentionSnapshot !== "function") return [];
+  let snapshot; try { snapshot = trainerAttentionSnapshot(); } catch (error) { return []; }
+  const byClient = new Map();
+  (snapshot.items || []).forEach((item) => {
+    if (!item.profileId || !["urgent","high"].includes(item.urgency)) return;
+    const seen = byClient.get(item.profileId), rank = TRIAGE_URGENCY_ORDER[item.urgency];
+    if (!seen || rank < TRIAGE_URGENCY_ORDER[seen.urgency]) byClient.set(item.profileId,{...item,count:(seen ? seen.count : 0) + 1});
+    else seen.count += 1;
   });
-  const cards = [
-    ["Awaiting review", insightNames(awaiting,"No client reviews waiting"), awaiting.length ? "warn" : "good"],
-    ["Four-week reviews", insightNames(formalDue,"No formal reviews due"), formalDue.length ? "warn" : "good"],
-    ["Check-ins waiting", insightNames(checkinWaiting,"No weekly check-ins waiting"), checkinWaiting.length ? "warn" : "good"],
-    ["Automation alerts", insightNames(automationClients,"No active automation alerts"), automationClients.length ? "warn" : "good"],
-    ["Pain trend", insightNames(safety,"No active pain flags"), safety.length ? "warn" : "good"],
-    ["Ready to progress", insightNames(progression,"No clear progression signal yet"), progression.length ? "good" : ""],
-    ["Needs follow-up", insightNames(followUp,"Everyone has recent activity"), followUp.length ? "warn" : "good"],
-  ];
-  container.innerHTML = cards.map(([title,copy,tone]) => '<div class="coach-insight ' + tone + '"><b>' + title + '</b><span>' + escapeHtml(copy) + '</span></div>').join("");
+  return [...byClient.values()].sort((a,b) => TRIAGE_URGENCY_ORDER[a.urgency] - TRIAGE_URGENCY_ORDER[b.urgency]
+    || (Number(a.rank) || 9) - (Number(b.rank) || 9) || String(a.client).localeCompare(String(b.client)));
+}
+function toggleTrainerTriageFilter() {
+  trainerTriageOnly = !trainerTriageOnly;
+  renderTrainerTriage(); renderTrainerDirectory();
+}
+function openTriageClient(profileId) {
+  const profile = loadProfiles().find((item) => item.id === profileId);
+  if (profile) selectTrainerClient(profile.name);
+}
+function renderTrainerTriage() {
+  const container = byId("trainerTriage"); if (!container) return;
+  const total = trainerClientNames().length;
+  const waiting = trainerTriageWaiting = trainerTriageClients();
+  if (!waiting.length) {
+    trainerTriageOnly = false;
+    container.innerHTML = '<p class="triage-clear">Nobody is waiting on you. <span>' + total + ' client' + (total === 1 ? '' : 's') + ' in the directory.</span></p>';
+    return;
+  }
+  // Names, not a count: the count is already on the rail badge, and the name is the only
+  // part a coach can act on. Four fits one line at 375px; the rest fall to the filter.
+  const chips = waiting.slice(0,4).map((item) => '<button class="triage-chip ' + escapeHtml(item.urgency) + '" type="button" onclick="openTriageClient(\''
+    + escapeHtml(item.profileId) + '\')" title="' + escapeHtml(item.label) + '"><b>' + escapeHtml(item.client || 'Client') + '</b><span>'
+    + escapeHtml(item.label) + '</span></button>').join("");
+  const more = waiting.length > 4 ? '<span class="triage-more">+' + (waiting.length - 4) + ' more</span>' : '';
+  container.innerHTML = '<div class="trainer-triage-head"><b>' + waiting.length + ' of ' + total + ' need you</b>'
+    + '<button class="triage-filter' + (trainerTriageOnly ? ' on' : '') + '" type="button" aria-pressed="' + (trainerTriageOnly ? 'true' : 'false')
+    + '" onclick="toggleTrainerTriageFilter()">' + (trainerTriageOnly ? 'Show all clients' : 'Show only these') + '</button></div>'
+    + '<div class="triage-chips">' + chips + more + '</div>';
 }
 function renderTrainerHub(preferredClient) {
   if (!trainerIsUnlocked()) return false;
   const names = trainerClientNames();
   if (preferredClient && names.some((name) => clientMatches(name, preferredClient))) selectedTrainerClient = names.find((name) => clientMatches(name, preferredClient));
   else if (!selectedTrainerClient || !names.some((name) => clientMatches(name, selectedTrainerClient))) selectedTrainerClient = names[0] || "";
-  renderTrainerKpis(); renderCoachInsights(); renderProfileRequests(); renderTrainerDirectory();
+  renderTrainerTriage(); renderProfileRequests(); renderTrainerDirectory();
   if (selectedTrainerClient) renderTrainerAnalysis(selectedTrainerClient);
   else byId("trainerReport").innerHTML = '<div class="empty-state">No clients yet. Add a client profile or log a named workout to begin.</div>';
   return true;
-}
-function renderTrainerKpis() {
-  const container = byId("trainerKpis"); if (!container) return;
-  const entries = loadProgress(), reviews = entries.filter((entry) => entry.type === "workout" && entry.data), assignments = loadAssignedWorkouts();
-  const flagged = new Set(reviews.filter((entry) => ["changed", "stopped"].includes(entry.data.pain)).map((entry) => String(entry.client).toLowerCase()));
-  container.innerHTML = [
-    [trainerClientNames().length, "clients in directory"], [assignments.filter((item) => ["assigned","in_progress"].includes(assignmentStatus(item))).length, "active assignments"], [assignments.filter((item) => assignmentStatus(item) === "completed").length, "awaiting coach review"], [flagged.size, "clients with safety flags"],
-  ].map(([value, label]) => '<div class="trainer-kpi"><b>' + value + '</b><span>' + label + '</span></div>').join("");
 }
 /* The roster had the weakest search in the app: a bare substring on the displayed name,
    on a row that prints the username right beside it. So typing a username, or misspelling
@@ -204,8 +227,12 @@ function renderTrainerDirectory() {
   const container = byId("trainerClientList"); if (!container) return;
   const query = (byId("trainerClientSearch").value || "").trim().toLowerCase();
   const scope = byId("trainerClientScope") && byId("trainerClientScope").value || "all", identity = currentAccountIdentity();
-  const names = trainerClientNames().filter((name) => { const profile = trainerProfileFor(name), matchesScope = scope === "mine" ? Boolean(profile && profile.assignedTrainerId && profile.assignedTrainerId === identity.id) : scope === "shared" ? Boolean(!profile || !profile.assignedTrainerId) : true; return directoryMatches(name,query) && matchesScope; }); container.innerHTML = "";
-  if (!names.length) { container.appendChild(el("div", "empty-state", query ? "No matching clients." : "No clients yet.")); return; }
+  // Recomputed only when the filter is on and nothing has been cached yet, so a keystroke
+  // in the search box does not pay for a whole attention snapshot.
+  if (trainerTriageOnly && !trainerTriageWaiting) trainerTriageWaiting = trainerTriageClients();
+  const triageIds = trainerTriageOnly ? new Set((trainerTriageWaiting || []).map((item) => item.profileId)) : null;
+  const names = trainerClientNames().filter((name) => { const profile = trainerProfileFor(name), matchesScope = scope === "mine" ? Boolean(profile && profile.assignedTrainerId && profile.assignedTrainerId === identity.id) : scope === "shared" ? Boolean(!profile || !profile.assignedTrainerId) : true; const matchesTriage = !triageIds || Boolean(profile && triageIds.has(profile.id)); return directoryMatches(name,query) && matchesScope && matchesTriage; }); container.innerHTML = "";
+  if (!names.length) { container.appendChild(el("div", "empty-state", query ? "No matching clients." : trainerTriageOnly ? "Nobody is waiting on you." : "No clients yet.")); return; }
   names.forEach((name) => {
     const profile = trainerProfileFor(name), entries = trainerEntriesFor(name), last = entries[0], lastReview = entries.find((entry) => entry.type === "workout" && entry.data);
     const assignment = profile ? assignmentForClient(profile.id) : assignmentForClient(name), waiting = assignment && assignmentStatus(assignment) === "completed", active = assignment && ["assigned","in_progress"].includes(assignmentStatus(assignment));
