@@ -94,6 +94,13 @@ function syncProgramDaysToTier(profile) {
   }
   return cap;
 }
+/* Set when the trainer picks a program type themselves. Automatic selection may fill the box,
+   but it must never overwrite a deliberate choice - picking "3-week return rhythm" and watching
+   it snap back to starter is what made this unusable. Cleared when the client changes, because
+   that is a fresh decision. Owner's call 2026-12-10: offer it, never force it. */
+let programModeChosen = false;
+function chooseProgramMode() { programModeChosen = true; syncProgramMode(); }
+
 function syncProgramMode(preserveDays) {
   const mode = byId("programMode") && byId("programMode").value || "starter", weeks = byId("programWeeks"), days = byId("programDays"), note = byId("programModeNote");
   if (!weeks) return mode;
@@ -120,12 +127,14 @@ function syncProgramMode(preserveDays) {
 function loadProgramProfile() {
   const profile = loadProfiles().find((p) => p.id === byId("programProfile").value);
   if (!profile) return;
+  programModeChosen = false;
   const existingProgram = savedProgramFor(profile), mode = existingProgram && existingProgram.setup && existingProgram.setup.programMode || (Number(profile.experience) === 1 ? "starter" : "progressive");
   byId("programClient").value = profile.name; byId("programGoal").value = profile.goals[0] || "general";
   byId("programSecondaryGoal").value = profile.goals[1] || ""; byId("programExp").value = profile.experience;
   byId("programStyle").value = profile.trainingStyle || "auto"; programCardioModes = normalizeCardioPreferences(profile.cardioModes || profile.cardioMode); renderProgramCardioChoices();
   byId("programAge").value = profile.age; byId("programMinutes").value = profile.minutes && profile.minutes !== sessionMinutesForProfile(profile) ? profile.minutes : "";
-  byId("programMode").value = mode;
+  /* A new client is a fresh decision; within one client the trainer's pick stands. */
+  if (!programModeChosen) byId("programMode").value = mode;
   const tierCap = syncProgramDaysToTier(profile);
   const requestedDays = existingProgram && existingProgram.setup && existingProgram.setup.days
     || (mode === "starter" ? 2 : tierCap || profile.availableDays || 3);
@@ -602,7 +611,11 @@ function generateProgram() {
   if (!selectedProfile) { showToast("Select a saved client profile before building a tailored program"); return null; }
   const equipmentBlock = equipmentBlockedReason(selectedProfile);
   if (equipmentBlock) { showToast(equipmentBlock); return null; }
-  if (!baselineCanTailor(selectedProfile)) { showToast("Tailored programming is locked until " + selectedProfile.name + " completes calibration and a trainer verifies the baseline"); renderProgramBaselineGate(); return null; }
+  /* Calibration refines a programme; it does not make one possible. applyBaselineToSession
+     (personalization.js:104) returns the session untouched when no baseline is verified, so an
+     unmeasured client gets a sound standard programme rather than nothing. Owner's call
+     2026-12-10: offer calibration, never require it. */
+  if (!baselineCanTailor(selectedProfile)) showToast(selectedProfile.name + " has no verified baseline \u2014 building a standard programme");
   const cardioModes = normalizeCardioPreferences(programCardioModes);
   const programMode = syncProgramMode(true);
   const setup = {
@@ -1098,7 +1111,8 @@ function syncApprovedProgramToAssignments(program) {
 function approveCurrentProgram() {
   if (!requireTrainerMutation("approve programs") || !currentProgram) return false;
   const intakeProfile = loadProfiles().find((item) => item.id === currentProgram.setup.profileId) || loadProfiles().find((item) => clientMatches(item.name,currentProgram.setup.client));
-  if (intakeProfile && !currentProgram.calibration && !baselineCanTailor(intakeProfile)) { showToast("Program approval blocked — complete and verify the client’s calibration baseline first"); renderProgramBaselineGate(); return false; }
+  /* Was a hard block. Calibration is optional now, so this only tells the coach what they have. */
+  if (intakeProfile && !currentProgram.calibration && !baselineCanTailor(intakeProfile)) showToast("Approving without a verified baseline");
   const sessions = currentProgram.weeks.flatMap((week) => week.days.map((day) => day.session)); sessions.forEach((session) => { session.audit = auditWorkout(session); });
   if (currentProgram.calibration) {
     const calibrationExercises = sessions.flatMap((session) => (session.blocks || []).flatMap((block) => block.items || [])).filter((exercise) => calibrationResponsibility(exercise));
@@ -1154,7 +1168,7 @@ function assignProgramWeeks(program,weekNumbers) {
   programAssignmentNotice = "";
   const profile = loadProfiles().find((item) => item.id === program.profileId || item.id === program.setup.profileId) || loadProfiles().find((item) => clientMatches(item.name,program.setup.client));
   if (!profile) return programAssignmentFailure("Choose a saved client profile before assigning this program");
-  if (!program.calibration && !baselineCanTailor(profile)) return programAssignmentFailure("Program assignment blocked until the client baseline is coach-verified");
+  /* No longer a refusal: an unmeasured client can be assigned a standard programme. */
   if (unresolvedClientSafetyHold(profile)) return programAssignmentFailure("Program assignment paused until the trainer reviews this client’s recent pain or discomfort report");
   const screening = typeof clientHealthScreeningHold === "function" ? clientHealthScreeningHold(profile) : null;
   if (screening) return programAssignmentFailure("Program assignment blocked: " + screening);

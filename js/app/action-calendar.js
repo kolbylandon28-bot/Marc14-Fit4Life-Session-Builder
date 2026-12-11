@@ -59,6 +59,143 @@ function calendarJsArg(value) {
   return escapeHtml(JSON.stringify(String(value == null ? "" : value)).replace(/</g,"\\u003c"));
 }
 function loadCalendarEvents() { return loadLocalArray(CALENDAR_EVENTS_KEY); }
+
+/* ---------- repeats ----------
+   One master event carries the rule; occurrences are worked out when the calendar is drawn and
+   never stored. Storing a row per occurrence is the classic mistake - a weekly event kept for a
+   few years becomes hundreds of rows that all have to be migrated when the series changes.
+   A skipped date goes in exdates (the iCalendar EXDATE idea) so one week can be dropped without
+   breaking the series, and a changed occurrence is saved as its own event that overrides the
+   master for that date. */
+const CALENDAR_REPEATS = {
+  weekly:      { label:"Every week",     days: 7 },
+  fortnightly: { label:"Every 2 weeks",  days: 14 },
+  monthly:     { label:"Every month",    months: 1 },
+  bimonthly:   { label:"Every 2 months", months: 2 }
+};
+/* Bounded on purpose: enough for any view the app has (agenda reaches 60 days out, month view a
+   month) without ever walking an open-ended series. */
+const CALENDAR_REPEAT_BACK_DAYS = 120, CALENDAR_REPEAT_FORWARD_DAYS = 400;
+
+/* Which occurrence the editor currently has open, so saving knows what "this one" means. */
+let calendarEditingOccurrence = null;
+
+/* Saving inside a series. The three scopes are the ones every calendar app offers, because any
+   one of them alone is wrong somewhere: "one" for a single week moved, "future" for a standing
+   slot that changes from now on, "all" for a detail that was always wrong. */
+function calendarApplySeriesSave(events, next, scope) {
+  const freq = byId("calendarEventRepeat") && byId("calendarEventRepeat").value || "";
+  const until = byId("calendarEventRepeatUntil") && byId("calendarEventRepeatUntil").value || "";
+  const editing = calendarEditingOccurrence;
+  const master = editing ? events.find((item) => item.id === editing.masterId) : null;
+  const keptExdates = master && master.recurrence && Array.isArray(master.recurrence.exdates)
+    ? master.recurrence.exdates.slice() : [];
+  const rule = freq ? { freq, until, exdates: keptExdates } : null;
+
+  if (!editing || !master) {
+    next.id = String(next.id).split("@")[0];
+    next.recurrence = rule;
+    const at = events.findIndex((item) => item.id === next.id);
+    if (at >= 0) events[at] = next; else events.unshift(next);
+    return events;
+  }
+
+  if (scope === "one") {
+    /* Kept as its own event that overrides the generated one for that date, so the series is
+       untouched and the week can be put back by deleting this override. */
+    next.id = master.id + "@" + editing.date;
+    next.recurrenceParentId = master.id;
+    next.recurrence = null;
+    const at = events.findIndex((item) => item.id === next.id);
+    if (at >= 0) events[at] = next; else events.unshift(next);
+    return events;
+  }
+
+  if (scope === "future") {
+    /* The original series stops the day before, and a new one starts here. Splitting this way
+       keeps every past occurrence exactly as it was. */
+    const stop = calendarDateKey(calendarAddDays(calendarDate(editing.date), -1));
+    master.recurrence = Object.assign({}, master.recurrence || { freq, exdates: [] }, { until: stop });
+    next.id = "calendar-event-" + Date.now() + "-" + Math.random().toString(16).slice(2);
+    next.recurrenceParentId = "";
+    next.recurrence = rule;
+    events.unshift(next);
+    return events;
+  }
+
+  /* "all": the series itself changes. Its id is kept so overrides still point at it. */
+  next.id = master.id;
+  next.recurrenceParentId = "";
+  next.recurrence = rule;
+  const at = events.findIndex((item) => item.id === master.id);
+  if (at >= 0) events[at] = next; else events.unshift(next);
+  return events;
+}
+
+function syncCalendarRepeatFields() {
+  const select = byId("calendarEventRepeat"), wrap = document.querySelector("[data-calendar-repeat]");
+  if (wrap) wrap.hidden = !(select && select.value);
+}
+
+function calendarRepeatRule(event) {
+  const rule = event && event.recurrence;
+  if (!rule || !rule.freq || !CALENDAR_REPEATS[rule.freq]) return null;
+  return rule;
+}
+
+function calendarAddMonths(dateKey, count) {
+  const date = calendarDate(dateKey), day = date.getDate();
+  date.setDate(1);
+  date.setMonth(date.getMonth() + count);
+  /* 31 Jan + 1 month has no 31 Feb. Clamp to the last day rather than rolling into March, which
+     is what every calendar app does and what a trainer expects. */
+  const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+  date.setDate(Math.min(day, lastDay));
+  return calendarDateKey(date);
+}
+
+function calendarExpandRecurrence(event, fromKey, toKey) {
+  const rule = calendarRepeatRule(event);
+  if (!rule) return [event];
+  const step = CALENDAR_REPEATS[rule.freq];
+  const skipped = new Set(Array.isArray(rule.exdates) ? rule.exdates : []);
+  const stopAt = rule.until && rule.until < toKey ? rule.until : toKey;
+  const out = [];
+  /* Every occurrence is measured from the ORIGINAL date, never from the one before it. Stepping
+     month by month makes the end-of-month clamp stick: 31 Jan would give 28 Feb, then 28 Mar and
+     28 Apr for ever. Anchoring to the start gives 31 Jan, 28 Feb, 31 Mar, 30 Apr. */
+  for (let n = 0; n < 600; n += 1) {
+    const key = step.days ? calendarDateKey(calendarAddDays(calendarDate(event.date), step.days * n))
+      : calendarAddMonths(event.date, step.months * n);
+    if (!key || key > stopAt) break;
+    if (key >= fromKey && !skipped.has(key)) {
+      out.push(n === 0 ? event
+        : { ...event, id: event.id + "@" + key, date: key, recurrenceParentId: event.id, recurrenceDate: key });
+    }
+  }
+  return out;
+}
+
+function calendarExpandAll(events) {
+  const anchor = coachCalendarState && coachCalendarState.anchor ? calendarDate(coachCalendarState.anchor) : new Date();
+  const fromKey = calendarDateKey(calendarAddDays(anchor, -CALENDAR_REPEAT_BACK_DAYS));
+  const toKey = calendarDateKey(calendarAddDays(anchor, CALENDAR_REPEAT_FORWARD_DAYS));
+  /* An occurrence edited on its own is saved as a normal event on that date; it must replace the
+     generated one rather than sit beside it as a duplicate. */
+  const overrides = new Set((events || [])
+    .filter((item) => item && item.recurrenceParentId && item.date)
+    .map((item) => item.recurrenceParentId + "@" + item.date));
+  const out = [];
+  (events || []).forEach((event) => {
+    if (!event) return;
+    if (event.recurrenceParentId) { out.push(event); return; }
+    calendarExpandRecurrence(event, fromKey, toKey).forEach((item) => {
+      if (!overrides.has(event.id + "@" + item.date)) out.push(item);
+    });
+  });
+  return out;
+}
+
 function loadCalendarAudit() { return loadLocalArray(CALENDAR_AUDIT_KEY); }
 function loadCalendarNotices() { return loadLocalArray(CALENDAR_NOTICES_KEY); }
 function loadWorkoutRequests() { return loadLocalArray(WORKOUT_REQUESTS_KEY); }
@@ -89,7 +226,7 @@ function allCoachCalendarEvents() {
     const profile = profileMap.get(assignment.profileId) || profiles.find((item) => clientMatches(item.name,assignment.client));
     return {id:"assignment:" + assignment.id,source:"assignment",sourceId:assignment.id,type:"workout",title:assignment.programDayName || assignment.session && assignment.session.data && assignment.session.data.goalLabel || "Assigned workout",profileId:profile && profile.id || assignment.profileId || "",client:profile && profile.name || assignment.client || "Client",trainerId:profile && profile.assignedTrainerId || "",trainerName:profile && profile.assignedTrainerName || "Coaching team",tier:calendarTier(profile),date:assignment.scheduledDate,startTime:assignment.scheduledTime || "",endTime:"",status:assignmentCalendarStatus(assignment),location:"",notes:"Workout status is controlled by assignment and client logging.",scheduleHandledAt:assignment.scheduleHandledAt || "",updatedAt:assignment.updatedAt || assignment.assignedAt};
   });
-  const custom = loadCalendarEvents().map((event) => ({source:"calendar",tier:calendarTier(profileMap.get(event.profileId)),...event}));
+  const custom = calendarExpandAll(loadCalendarEvents()).map((event) => ({source:"calendar",tier:calendarTier(profileMap.get(event.profileId)),...event}));
   const localTime = (value) => { const d = value ? new Date(value) : null; return d && !isNaN(d) ? String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0") : ""; };
   const localDay = (value) => { const d = value ? new Date(value) : null; return d && !isNaN(d) ? calendarDateKey(d) : ""; };
   const shifts = (window.fit4lifeShifts || []).map((shift) => ({
@@ -377,7 +514,7 @@ function ensureCalendarEventDialog() {
         <div class="compact-field" data-calendar-custom data-module="facility"><label for="calendarEventArea">Area</label><select id="calendarEventArea"></select></div>
         <div class="compact-field" data-calendar-schedule><label for="calendarEventDate">Date</label><input id="calendarEventDate" type="date"></div>
         <div class="compact-field" data-calendar-schedule><label for="calendarEventStart">Start time <span class="calendar-optional">optional</span></label><input id="calendarEventStart" type="time"></div>
-        <div class="compact-field" data-calendar-custom><label for="calendarEventEnd">End</label><input id="calendarEventEnd" type="time"></div>
+        <div class="compact-field" data-calendar-custom><label for="calendarEventEnd">End</label><input id="calendarEventEnd" type="time"></div> <div class="compact-field" data-calendar-custom><label for="calendarEventRepeat">Repeats</label><select id="calendarEventRepeat" onchange="syncCalendarRepeatFields()"><option value="">Does not repeat</option><option value="weekly">Every week</option><option value="fortnightly">Every 2 weeks</option><option value="monthly">Every month</option><option value="bimonthly">Every 2 months</option></select></div> <div class="compact-field" data-calendar-custom data-calendar-repeat hidden><label for="calendarEventRepeatUntil">Repeat until <span class="calendar-optional">optional</span></label><input id="calendarEventRepeatUntil" type="date"></div> <div class="compact-field wide" data-calendar-series hidden><label for="calendarEventScope">Apply this change to</label><select id="calendarEventScope"><option value="one">This event only</option><option value="future">This and all later events</option><option value="all">Every event in the series</option></select></div>
         <div class="compact-field wide" data-calendar-custom><label for="calendarEventLocation">Location</label><input id="calendarEventLocation" maxlength="100" placeholder="Gym, office, phone, or video"></div>
         <div class="compact-field wide" data-calendar-custom><label for="calendarEventNotes">Internal details</label><textarea id="calendarEventNotes" rows="3" placeholder="Preparation or coaching context"></textarea></div>
         <div class="compact-field wide"><label id="calendarEventReasonLabel" for="calendarEventReason">Reason for this schedule change</label><textarea id="calendarEventReason" rows="2" placeholder="Briefly explain why the date or time is changing"></textarea></div>
@@ -468,6 +605,20 @@ function openCalendarEventEditor(eventId,dateKey,type) {
   byId("calendarEventTrainer").value = event ? (event.trainerId || "") : (identity.id || ""); byId("calendarEventTrainer").disabled = false;
   byId("calendarEventDate").value = event && event.date || dateKey || coachCalendarState.anchor; byId("calendarEventStart").value = event && event.startTime || ""; byId("calendarEventEnd").value = event && event.endTime || "";
   byId("calendarEventStart").disabled = false; byId("calendarEventEnd").disabled = false;
+  /* An occurrence shows the series' rule, because that is what editing it will change. */
+  const repeatSource = event && event.recurrenceParentId
+    ? loadCalendarEvents().find((item) => item.id === event.recurrenceParentId) || event : event;
+  const repeatRule = calendarRepeatRule(repeatSource);
+  byId("calendarEventRepeat").value = repeatRule ? repeatRule.freq : "";
+  byId("calendarEventRepeatUntil").value = repeatRule && repeatRule.until || "";
+  syncCalendarRepeatFields();
+  /* Only a date already inside a series can be scoped; a brand-new repeat has nothing to scope. */
+  const seriesWrap = document.querySelector("[data-calendar-series]");
+  const inSeries = Boolean(repeatRule && event);
+  if (seriesWrap) seriesWrap.hidden = !inSeries;
+  if (inSeries) byId("calendarEventScope").value = "one";
+  calendarEditingOccurrence = inSeries
+    ? { masterId: (event && event.recurrenceParentId) || event.id, date: event && event.date || "" } : null;
   byId("calendarEventLocation").value = event && event.location || ""; byId("calendarEventLocation").disabled = false;
   // A session booked while standing in the Pool is a Pool session until someone says otherwise.
   if (byId("calendarEventArea")) byId("calendarEventArea").value = event ? (event.areaKey || "")
@@ -566,7 +717,9 @@ function saveCalendarEvent() {
   if (existing && (existing.date !== next.date || existing.startTime !== next.startTime) && next.status === "scheduled") next.status = "rescheduled";
   const conflict = calendarOverlap(next,allCoachCalendarEvents());
   if (conflict && !window.confirm((next.trainerName || "This trainer") + " already has “" + conflict.title + "” at that time. Save anyway?")) return false;
-  const events = loadCalendarEvents(), index = events.findIndex((item) => item.id === next.id); if (index >= 0) events[index] = next; else events.unshift(next);
+  const seriesWrap = document.querySelector("[data-calendar-series]");
+  const scope = seriesWrap && !seriesWrap.hidden && byId("calendarEventScope") ? byId("calendarEventScope").value : "all";
+  const events = calendarApplySeriesSave(loadCalendarEvents(), next, scope);
   if (!writeLocalArray(CALENDAR_EVENTS_KEY,events,2000)) { calendarSetFeedback("The calendar item could not be saved. Check the browser connection and try again.","error"); return false; }
   const action = !existing ? "Created" : existing.date !== next.date || existing.startTime !== next.startTime ? "Rescheduled" : existing.status !== next.status ? "Status changed" : "Updated";
   appendCalendarAudit(next.id,action,existing,next,reason);

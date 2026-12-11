@@ -1163,7 +1163,23 @@ async function assignCurrentWorkout() {
            note:"This decides how the app behaves during the session - who can fill it in, and whether a pain report holds the next workout." })
     : Promise.resolve(soloAtBuild ? "solo" : "trainer"));
   if (supervision === null) return null;
-
+  /* An assigned workout carried no date at all, and the calendar filters on exactly
+     scheduledDate (action-calendar.js:88) - so the commonest thing a trainer does never
+     appeared on the calendar. Asked here rather than assumed: "when is this for" is a real
+     coaching decision, and silently stamping today would put work on the wrong day. */
+  const dayChoices = [];
+  for (let offset = 0; offset < 8; offset += 1) {
+    const day = new Date(); day.setDate(day.getDate() + offset);
+    dayChoices.push({ value: calendarDateKey(day),
+      label: offset === 0 ? "Today" : offset === 1 ? "Tomorrow"
+        : day.toLocaleDateString([], { weekday:"long", month:"short", day:"numeric" }) });
+  }
+  dayChoices.push({ value: "", label: "Not scheduled yet" });
+  const scheduledDate = typeof askForChoice === "function"
+    ? await askForChoice("When is this workout for?", dayChoices,
+        { note:"It appears on the calendar from this day. You can move it there later.", confirmLabel:"Assign" })
+    : calendarDateKey(new Date());
+  if (scheduledDate === null) return null;
   const assignments = loadAssignedWorkouts(), saved = [], blocked = [];
   workoutPlans(state.session).forEach((plan) => {
     const spec = plan.session.spec || {}, profile = loadProfiles().find((item) => item.id === spec.profileId) || loadProfiles().find((item) => clientMatches(item.name,spec.client));
@@ -1174,6 +1190,7 @@ async function assignCurrentWorkout() {
     const conflicts = sessionSafetyConflictsForProfile(plan.session,profile);
     if (conflicts.length) { blocked.push(profile.name + ": " + conflicts.join("; ")); return; }
     const session = { type:"solo", data:JSON.parse(JSON.stringify(plan.session)), edits:JSON.parse(JSON.stringify(state.session.edits || {})) }, assignment = { id:"assignment-" + Date.now() + "-" + Math.random().toString(16).slice(2), profileId:profile.id, client:profile.name, assignedAt:new Date().toISOString(), status:"assigned", programDayName:finalName,
+        scheduledDate: scheduledDate || "",
       // Carried onto the assignment so the client's device knows too. Without it the supervision
       // answer stayed on the trainer's screen and the client's app behaved identically whether
       // somebody was standing next to them or not.

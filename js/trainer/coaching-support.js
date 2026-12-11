@@ -767,7 +767,9 @@ function loadMarketTemplateForClient() {
   byId("programGoal").value = item.goal;
   byId("programSecondaryGoal").value = "";
   byId("programStyle").value = item.trainingStyle;
-  byId("programMode").value = weeks === 3 ? "starter" : "progressive";
+  /* Never rewrites a deliberate pick: this line could only ever produce starter or progressive,
+     so applying a template silently destroyed a "3-week return rhythm" selection. */
+  if (typeof programModeChosen === "undefined" || !programModeChosen) byId("programMode").value = weeks === 3 ? "starter" : "progressive";
   syncProgramMode(true);
   byId("programWeeks").value = String(weeks);
   // The select is capped to the client's tier, so a template asking for more days than

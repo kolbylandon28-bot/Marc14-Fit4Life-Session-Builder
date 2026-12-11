@@ -1,9 +1,17 @@
-const CACHE_NAME = "fit4life-shell-2026-12-10-v212-gate-redesign";
-const ASSET_VERSION = "20261210-v212-gate-redesign";
+const CACHE_NAME = "fit4life-shell-2026-12-10-v215-terrain";
+const ASSET_VERSION = "20261210-v215-terrain";
 const SHELL = [
   "/",
   "/index.html",
   "/vendor/supabase-js-2.110.9.js?v=" + ASSET_VERSION,
+  "/vendor/fonts/inter-100-900.woff2",
+  "/vendor/fonts/barlowcondensed-500.woff2",
+  "/vendor/fonts/barlowcondensed-600.woff2",
+  "/vendor/fonts/barlowcondensed-700.woff2",
+  "/vendor/fonts/barlowcondensed-800.woff2",
+  "/vendor/fonts/ibmplexmono-400.woff2",
+  "/vendor/fonts/ibmplexmono-500.woff2",
+  "/vendor/fonts/ibmplexmono-600.woff2",
   "/cloud-sync.js?v=" + ASSET_VERSION,
   "/styles.css?v=" + ASSET_VERSION,
   "/js/app/client-consultation.js?v=" + ASSET_VERSION,
