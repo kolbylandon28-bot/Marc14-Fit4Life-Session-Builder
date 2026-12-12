@@ -2775,3 +2775,13 @@ body:not(.coach-shell-on) .phone-only-help.show{display:inline-flex!important;al
   padding:0 0 8px;margin-bottom:4px;border-bottom:1px solid var(--line)}
 .preview-list-head b{font:800 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--text)}
 .preview-list-head span{font:600 9px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--text-faint)}
+
+/* ---------- THE ACTION LEADS THE WORKOUT TAB (2026-12-12) ---------- */
+.workout-action{border-color:var(--blue-deep);
+  background:linear-gradient(150deg,color-mix(in srgb,var(--blue-bright) 7%,var(--slate-1)),var(--slate-0));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.10),0 16px 34px rgba(0,0,0,.42)}
+.workout-action .start-workout-btn{width:100%;margin-top:14px}
+.workout-action .hero-blocked{margin-top:12px}
+/* the queue is reachable in any order now, so a forward exercise must not read as disabled */
+.active-flow-unit{cursor:pointer}
+.active-flow-unit:disabled{cursor:default}

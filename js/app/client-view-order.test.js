@@ -141,5 +141,34 @@ t("the hero gets a lit rim",
 t("ordinary cards keep their flat border",
   /\.client-card\{box-shadow:inset 0 1px 0 rgba\(255,255,255,\.38\)/.test(css), false);
 
+/* ---- the action leads the tab; the queue opens in any order (owner, 2026-12-12) ---- */
+t("the Start button is built as its own card, not buried in Session options",
+  /function clientWorkoutActionHtml\(profile,session,assignment\)/.test(app), true);
+t("and it is rendered before the program card, not after the exercise list",
+  app.indexOf("clientWorkoutActionHtml(profile,session,selectedAssignment)")
+    < app.indexOf('client-section-label">Current program'), true);
+t("the Session options aside no longer carries the primary action",
+  /secondary-actions"><button class="small-btn primary"/.test(app), false);
+t("it still carries the shortened workout",
+  /secondary-actions"><button class="small-btn" ' \+ \(ready/.test(app), true);
+t("the walkthrough's hook survives the move, exactly once",
+  (app.match(/data-wt="client-start-workout"/g) || []).length, 1);
+
+/* this path never checked the safety hold, so a client Home was blocking could start here */
+t("the tab's Start now gates on the same hold Home uses",
+  /clientWorkoutBlockNotice\(profile,session\) : ""/.test(app), true);
+t("and offers the coach instead of a live button when held",
+  /notice\s*\n?\s*\? '<div class="hero-blocked">/.test(app), true);
+
+t("every exercise in the queue is reachable", /canOpen = true;/.test(app), true);
+t("the old reached-only rule is gone",
+  /canOpen = index <= activeWorkout\.unitIndex/.test(app), false);
+t("and a forward jump is no longer refused",
+  /Log or skip the current work before moving ahead/.test(app), false);
+t("a jump still stashes what was typed",
+  /stashActiveSetDraft\(\); activeWorkout\.unitIndex = target;/.test(app), true);
+t("and anything stepped over is still labelled, not silently dropped",
+  /index < activeWorkout\.unitIndex \? \(deferred \? "Come back" : "Passed"\)/.test(app), true);
+
 console.log("\n" + passed + " passed, " + failed + " failed");
 process.exit(failed ? 1 : 0);
