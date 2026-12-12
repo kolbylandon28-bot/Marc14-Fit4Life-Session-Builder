@@ -200,7 +200,50 @@ t("it never refuses: the only refusal left is an empty muscle list",
 t("nothing in the apply path blocks on rest",
   /rest/i.test(apply), false);
 t("a non-lifting day is not rest-checked",
-  /lifting \? programRestWarnings/.test(paint), true);
+  /lifting \? programRestUnacked\(programRestWarnings/.test(paint), true);
+
+/* ---------- 9. a reviewed warning stops nagging, but only for what he reviewed ---------- */
+
+const unacked = new Function(
+  body(multiSrc, "programRestAckedMuscles") + "\nreturn " + body(multiSrc, "programRestUnacked"))();
+const warn = (muscles) => [{ dayIndex: 0, name: "Monday", gap: 1, muscles }];
+
+t("a warning with no acknowledgement comes through",
+  unacked(warn(["glutes"]), { }).length, 1);
+t("once reviewed, that clash is quiet",
+  unacked(warn(["glutes"]), { restAck: { muscles: ["glutes"] } }).length, 0);
+t("THE TRAP: reviewing glutes does not hide a later hamstrings clash",
+  unacked(warn(["hamstrings"]), { restAck: { muscles: ["glutes"] } }).map((w) => w.muscles), [["hamstrings"]]);
+t("a mixed clash keeps only the unreviewed muscle",
+  unacked(warn(["glutes", "hamstrings"]), { restAck: { muscles: ["glutes"] } }).map((w) => w.muscles), [["hamstrings"]]);
+t("an empty acknowledgement hides nothing",
+  unacked(warn(["glutes"]), { restAck: { muscles: [] } }).length, 1);
+
+const dismiss = body(multiSrc, "dismissProgramRestWarning");
+t("dismissing records who reviewed it", /by:currentAccountIdentity\(\)\.displayName/.test(dismiss), true);
+t("and when", /at:new Date\(\)\.toISOString\(\)/.test(dismiss), true);
+t("it stores the muscles, which is what makes the dismissal expire",
+  /day\.restAck = \{muscles,/.test(dismiss), true);
+t("it adds to what was already reviewed rather than replacing it",
+  /\[\.\.\.new Set\(\[\.\.\.programRestAckedMuscles\(day\),/.test(dismiss), true);
+t("REVIEWING IS NOT A PROGRAMME CHANGE: it does not re-open the draft",
+  /markCurrentProgramDraft/.test(dismiss), false);
+t("it needs trainer rights", /requireTrainerMutation/.test(dismiss), true);
+t("and it does nothing when there is nothing pending",
+  /if \(!pending\.length\) return false;/.test(dismiss), true);
+
+const banner = body(multiSrc, "programRestBannerHtml");
+t("the banner offers a Reviewed button", />Reviewed<\/button>/.test(banner), true);
+t("it says plainly that nothing is blocked", /Nothing is blocked/.test(banner), true);
+t("and after review it shows who cleared it", /cleared by/.test(banner), true);
+t("a day with nothing to say renders no banner", /return '';/.test(banner), true);
+
+t("the day rail marks a day with an unreviewed clash",
+  /focused-program-day-warn/.test(multiSrc), true);
+t("the banner is rendered next to the day it belongs to",
+  multiSrc.includes("programRestBannerHtml(focusedProgramWeekIndex,focusedProgramDayIndex)"), true);
+t("the dialog respects the acknowledgement too",
+  /programRestUnacked\(programRestWarnings\(/.test(paint), true);
 
 console.log("\n" + passed + " passed, " + failed + " failed");
 process.exit(failed ? 1 : 0);

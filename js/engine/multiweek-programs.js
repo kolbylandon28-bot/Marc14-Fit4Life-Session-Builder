@@ -1021,7 +1021,8 @@ function paintProgramDayRework() {
     ? '<span>Staying exactly as it is</span><p>' + escapeHtml(locked.join(" \u00b7 ")) + '</p>'
     : '<span>Nothing is locked</span><p>Every movement here will be swapped, the main lift included. Close this, tap the lock on anything you want kept, then come back.</p>';
   const week = currentProgram && currentProgram.weeks[programDayReworkState.weekIndex];
-  const warnings = lifting ? programRestWarnings(week && week.days,programReworkTrainingDays(),programDayReworkState.dayIndex,programDayReworkState.muscles) : [];
+  const ownDay = week && week.days[programDayReworkState.dayIndex];
+  const warnings = lifting ? programRestUnacked(programRestWarnings(week && week.days,programReworkTrainingDays(),programDayReworkState.dayIndex,programDayReworkState.muscles),ownDay) : [];
   const note = byId("programReworkSummary");
   if (note) note.classList.toggle("warn",Boolean(warnings.length));
   const restLine = warnings.length ? '<br><b>Less than 48 hours of rest:</b> ' + escapeHtml(programRestWarningText(warnings)) + '. Build it anyway if that is what you want.' : '';
@@ -1074,6 +1075,48 @@ function programRestWarningText(warnings) {
   if (!warnings.length) return "";
   return warnings.map((item) => item.muscles.map((muscle) => MUSCLE_LABELS[muscle] || muscle).join(", ")
     + " again " + (item.gap === 0 ? "the same day as " : item.gap + " day after ") + item.name).join(" \u00b7 ");
+}
+/* His rule, 2026-12-11: a warning he has reviewed must stop nagging. Keyed to the muscles, not to
+   the day, so editing the day later surfaces the NEW clash instead of hiding it under an old
+   dismissal. Dismissing is an acknowledgement, not a programme change: it does not re-open the
+   draft, and it rides along the next time the programme is saved or approved. */
+function programRestAckedMuscles(day) {
+  return new Set(((day && day.restAck && day.restAck.muscles) || []).map(String));
+}
+function programRestUnacked(warnings,day) {
+  const acked = programRestAckedMuscles(day);
+  return (warnings || []).map((item) => ({...item,muscles:item.muscles.filter((muscle) => !acked.has(muscle))}))
+    .filter((item) => item.muscles.length);
+}
+function programDayRestWarnings(weekIndex,dayIndex) {
+  const week = currentProgram && currentProgram.weeks[weekIndex];
+  const day = week && week.days[dayIndex];
+  if (!day || !day.session) return [];
+  const muscles = (day.session.spec && day.session.spec.muscles) || [];
+  return programRestUnacked(programRestWarnings(week.days,programReworkTrainingDays(),dayIndex,muscles),day);
+}
+function dismissProgramRestWarning(weekIndex,dayIndex) {
+  if (!requireTrainerMutation("review rest warnings")) return false;
+  const week = currentProgram && currentProgram.weeks[weekIndex];
+  const day = week && week.days[dayIndex]; if (!day) return false;
+  const pending = programDayRestWarnings(weekIndex,dayIndex); if (!pending.length) return false;
+  const muscles = [...new Set([...programRestAckedMuscles(day),...pending.flatMap((item) => item.muscles)])];
+  day.restAck = {muscles,at:new Date().toISOString(),by:currentAccountIdentity().displayName};
+  renderProgram(); showToast("Rest warning marked reviewed"); return true;
+}
+function programRestBannerHtml(weekIndex,dayIndex) {
+  const week = currentProgram && currentProgram.weeks[weekIndex], day = week && week.days[dayIndex];
+  const pending = programDayRestWarnings(weekIndex,dayIndex);
+  if (pending.length) {
+    return '<div class="program-rest-banner" role="alert"><div><b>Less than 48 hours of rest</b>'
+      + escapeHtml(programRestWarningText(pending)) + '. Nothing is blocked.</div>'
+      + '<button class="small-btn" type="button" onclick="dismissProgramRestWarning(' + weekIndex + ',' + dayIndex + ')">Reviewed</button></div>';
+  }
+  const ack = day && day.restAck;
+  if (!ack || !(ack.muscles || []).length) return '';
+  return '<div class="program-rest-banner reviewed"><div><b>Rest reviewed</b>'
+    + escapeHtml((ack.muscles || []).map((muscle) => MUSCLE_LABELS[muscle] || muscle).join(", "))
+    + ' cleared by ' + escapeHtml(ack.by || "a trainer") + '.</div></div>';
 }
 function programReworkTrainingDays() {
   if (!currentProgram || typeof loadProfiles !== "function") return [];
@@ -1461,11 +1504,13 @@ function focusedProgramWorkspaceHtml(program,savedAssignments,approved,starter) 
   const checkpoint = week.reviewRequired ? '<div class="' + (starter ? 'starter-checkpoint' : 'formal-review-box') + '"><b>' + escapeHtml(week.phase.reviewTitle || 'Coach review') + '</b><p>' + escapeHtml(week.phase.reviewPrompt || 'Review adherence, pain, readiness, performance, technique, preferences, and goals before starting the next block.') + '</p></div>' : '';
   const dayRail = '<nav class="focused-program-day-rail" aria-label="Week ' + week.number + ' training days"><p>Select a workout day</p>' + week.days.map((item,index) => {
     const assigned = savedAssignments.some((assignment) => Number(assignment.programWeek) === week.number && Number(assignment.programDay) === index + 1), itemSession = item.session || {}, itemBlocks = itemSession.blocks || [], itemCount = itemBlocks.reduce((total,block) => total + (block.items || []).length,0), mode = itemSession.calibration ? itemSession.calibration.supportSession ? 'Foundation' : 'Evidence' : itemBlocks.length + ' phases';
-    return '<button class="focused-program-day-button ' + (index === focusedProgramDayIndex ? 'on' : '') + '" type="button" aria-pressed="' + (index === focusedProgramDayIndex) + '" onclick="selectFocusedProgramDay(' + focusedProgramWeekIndex + ',' + index + ')"><span class="focused-program-day-number">' + (index + 1) + '</span><span class="focused-program-day-copy"><b>' + escapeHtml(item.name) + '</b><span>' + escapeHtml(mode) + ' · ' + itemCount + ' exercises</span></span><span class="focused-program-day-state ' + (programDayIsLocked(item) ? 'locked' : assigned ? 'done' : '') + '">' + (programDayIsLocked(item) ? 'Locked' : assigned ? 'Assigned' : 'Draft') + '</span></button>';
+    return '<button class="focused-program-day-button ' + (index === focusedProgramDayIndex ? 'on' : '') + '" type="button" aria-pressed="' + (index === focusedProgramDayIndex) + '" onclick="selectFocusedProgramDay(' + focusedProgramWeekIndex + ',' + index + ')"><span class="focused-program-day-number">' + (index + 1) + '</span><span class="focused-program-day-copy"><b>' + escapeHtml(item.name) + '</b><span>' + escapeHtml(mode) + ' · ' + itemCount + ' exercises</span></span>'
+      + (programDayRestWarnings(focusedProgramWeekIndex,index).length ? '<span class="focused-program-day-warn" title="Less than 48 hours of rest">48h</span>' : '')
+      + '<span class="focused-program-day-state ' + (programDayIsLocked(item) ? 'locked' : assigned ? 'done' : '') + '">' + (programDayIsLocked(item) ? 'Locked' : assigned ? 'Assigned' : 'Draft') + '</span></button>';
   }).join('') + '</nav>';
   const assigned = savedAssignments.some((assignment) => Number(assignment.programWeek) === week.number && Number(assignment.programDay) === focusedProgramDayIndex + 1), calibrationMode = session.calibration ? session.calibration.supportSession ? 'Foundation workout' : 'Calibration evidence' : 'Coach-built workout';
   const dayLocked = programDayIsLocked(day);
-  const selectedDay = '<article class="focused-program-detail' + (dayLocked ? ' locked' : '') + '"><header class="focused-program-day-head"><div><div class="result-label">Week ' + week.number + ' · Day ' + (focusedProgramDayIndex + 1) + ' of ' + week.days.length + '</div><h3>' + escapeHtml(day.name) + '</h3><p>' + escapeHtml(day.purpose || week.phase && week.phase.directive || 'Complete the phases in order and preserve the assigned technique, effort, and rest targets.') + '</p><div class="focused-program-day-meta"><span>' + escapeHtml(calibrationMode) + '</span><span>' + blocks.length + ' phases</span><span>' + exerciseCount + ' exercises</span><span>' + escapeHtml(String(program.setup.minutes || 60)) + ' min target</span></div></div><div class="tool-actions"><button class="small-btn" type="button" onclick="openProgramStructureEditor(' + focusedProgramWeekIndex + ',' + focusedProgramDayIndex + ',null)">Edit workout details</button><button class="small-btn primary" type="button" onclick="openProgramDayRework(' + focusedProgramWeekIndex + ',' + focusedProgramDayIndex + ')">Regenerate this workout</button><button class="small-btn' + (dayLocked ? ' on' : '') + '" type="button" onclick="toggleProgramDayLock(' + focusedProgramWeekIndex + ',' + focusedProgramDayIndex + ')">' + (dayLocked ? 'Unlock this workout' : 'Lock this workout') + '</button><button class="small-btn" type="button" onclick="printProgram()">Print program</button></div></header><div class="focused-program-phases">' + blocks.map((block,index) => programBlockHtml(block,focusedProgramWeekIndex,focusedProgramDayIndex,index)).join('') + '</div><footer class="focused-program-day-foot"><div class="program-day-assignment ' + (assigned ? 'done' : '') + '">' + (assigned ? 'Registered to client' : 'Not assigned yet') + '</div>' + (approved && !program.calibration ? '<button class="small-btn primary" type="button" onclick="saveAndAssignCurrentProgram(' + week.number + ')">Assign all of Week ' + week.number + '</button>' : '<span class="result-note">' + (program.calibration ? 'Use the calibration-week assignment button above to keep the full first week together.' : 'Coach approval is required before assignment.') + '</span>') + '</footer></article>';
+  const selectedDay = '<article class="focused-program-detail' + (dayLocked ? ' locked' : '') + '"><header class="focused-program-day-head"><div><div class="result-label">Week ' + week.number + ' · Day ' + (focusedProgramDayIndex + 1) + ' of ' + week.days.length + '</div><h3>' + escapeHtml(day.name) + '</h3><p>' + escapeHtml(day.purpose || week.phase && week.phase.directive || 'Complete the phases in order and preserve the assigned technique, effort, and rest targets.') + '</p><div class="focused-program-day-meta"><span>' + escapeHtml(calibrationMode) + '</span><span>' + blocks.length + ' phases</span><span>' + exerciseCount + ' exercises</span><span>' + escapeHtml(String(program.setup.minutes || 60)) + ' min target</span></div></div><div class="tool-actions"><button class="small-btn" type="button" onclick="openProgramStructureEditor(' + focusedProgramWeekIndex + ',' + focusedProgramDayIndex + ',null)">Edit workout details</button><button class="small-btn primary" type="button" onclick="openProgramDayRework(' + focusedProgramWeekIndex + ',' + focusedProgramDayIndex + ')">Regenerate this workout</button><button class="small-btn' + (dayLocked ? ' on' : '') + '" type="button" onclick="toggleProgramDayLock(' + focusedProgramWeekIndex + ',' + focusedProgramDayIndex + ')">' + (dayLocked ? 'Unlock this workout' : 'Lock this workout') + '</button><button class="small-btn" type="button" onclick="printProgram()">Print program</button></div></header>' + programRestBannerHtml(focusedProgramWeekIndex,focusedProgramDayIndex) + '<div class="focused-program-phases">' + blocks.map((block,index) => programBlockHtml(block,focusedProgramWeekIndex,focusedProgramDayIndex,index)).join('') + '</div><footer class="focused-program-day-foot"><div class="program-day-assignment ' + (assigned ? 'done' : '') + '">' + (assigned ? 'Registered to client' : 'Not assigned yet') + '</div>' + (approved && !program.calibration ? '<button class="small-btn primary" type="button" onclick="saveAndAssignCurrentProgram(' + week.number + ')">Assign all of Week ' + week.number + '</button>' : '<span class="result-note">' + (program.calibration ? 'Use the calibration-week assignment button above to keep the full first week together.' : 'Coach approval is required before assignment.') + '</span>') + '</footer></article>';
   return '<section class="focused-program-workspace">' + weekTabs + weekTools + checkpoint + '<div class="focused-program-shell">' + dayRail + selectedDay + '</div></section>';
 }
 /* Section 9: build week 1, get it right, then carry it forward. Three actions, no modal - copy
