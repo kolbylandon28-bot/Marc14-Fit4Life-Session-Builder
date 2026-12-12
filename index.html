@@ -27,7 +27,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="manifest" href="manifest.webmanifest?v=20261211-v230-context">
+<link rel="manifest" href="manifest.webmanifest?v=20261211-v233-rest-warning">
 <link rel="icon" href="theme-assets/oom-mark-512.png" type="image/png">
 <link rel="apple-touch-icon" href="theme-assets/oom-mark-512.png">
 <title>Of Our Making — Training Platform</title>
@@ -37,7 +37,7 @@
 (function(){var m="platform";try{var g=new URLSearchParams(location.search).get("gym");if(g&&String(g).trim())m="branch";}catch(_){}
 document.documentElement.setAttribute("data-gate-identity",m);})();
 </script>
-<link rel="stylesheet" href="styles.css?v=20261211-v230-context">
+<link rel="stylesheet" href="styles.css?v=20261211-v233-rest-warning">
 <style>
 .branch-switcher{position:relative;flex:0 0 auto}
 .branch-switcher-btn{display:inline-flex;align-items:center;gap:7px;max-width:210px;border:1px solid var(--line);background:var(--slate-2);color:var(--text-dim);border-radius:7px;padding:8px 10px;font:700 11px var(--display);letter-spacing:.06em;text-transform:uppercase;cursor:pointer;transition:border-color .16s ease,color .16s ease}
@@ -793,18 +793,17 @@ document.documentElement.setAttribute("data-gate-identity",m);})();
 <div id="programDayReworkModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="programDayReworkTitle">
   <div class="review-dialog program-rework-dialog">
     <h2 id="programDayReworkTitle">Regenerate this workout</h2>
-    <p id="programDayReworkCopy">Keep the parts that work, remove an unwanted body area from every phase, and replace that work with a better focus.</p>
+    <p id="programDayReworkCopy">Locked movements stay exactly as they are. Everything else is swapped for a different movement that trains the muscles below.</p>
     <div class="program-rework-grid">
-      <section class="program-rework-group"><span>Keep from this workout</span><div class="program-rework-chips" id="programReworkKeep"></div></section>
-      <section class="program-rework-group exclude"><span>Remove from every phase</span><div class="program-rework-chips" id="programReworkExclude"></div></section>
-      <section class="program-rework-group"><span>Replace it with</span><div class="program-rework-chips" id="programReworkAdd"></div></section>
+      <section class="program-rework-group"><span>What kind of day</span><div class="program-rework-chips" id="programReworkRoute"></div></section>
+      <section class="program-rework-group" id="programReworkMuscleGroup"><span>This day trains</span><div class="program-rework-chips" id="programReworkMuscles"></div></section>
+      <section class="program-rework-group" id="programReworkLocked"></section>
     </div>
     <div class="compact-grid" style="margin-top:12px">
-      <div class="compact-field"><label for="programReworkScope">Apply the new structure to</label><select id="programReworkScope" oninput="paintProgramScopeImpact(&quot;programReworkScope&quot;)"><option value="single">This workout only</option><option value="remaining">This program day from this week forward</option><option value="all">This program day in every week</option></select><span class="scope-impact-note" id="programReworkScopeImpact" style="display:none"></span></div>
-      <div class="compact-field"><label for="programReworkPrimary">Primary lift</label><select id="programReworkPrimary"><option value="keep">Keep it when it does not conflict</option><option value="new">Generate a new primary lift</option></select></div>
+      <div class="compact-field"><label for="programReworkScope">Apply this to</label><select id="programReworkScope" oninput="paintProgramScopeImpact(&quot;programReworkScope&quot;)"><option value="single">This workout only</option><option value="remaining">This program day from this week forward</option><option value="all">This program day in every week</option></select><span class="scope-impact-note" id="programReworkScopeImpact" style="display:none"></span></div>
     </div>
-    <div class="program-rework-note" id="programReworkSummary">Choose at least one area to remove or add. The full workout—including warm-up, main work, conditioning, and cool-down—will be rechecked against the client’s equipment and limitations.</div>
-    <div class="tool-actions"><button class="small-btn primary" type="button" onclick="applyProgramDayRework()">Regenerate selected workout</button><button class="small-btn" type="button" onclick="closeProgramDayRework()">Cancel</button></div>
+    <div class="program-rework-note" id="programReworkSummary">Choose at least one muscle for this day.</div>
+    <div class="tool-actions"><button class="small-btn primary" type="button" onclick="applyProgramDayRework()">Swap the unlocked work</button><button class="small-btn" type="button" onclick="closeProgramDayRework()">Cancel</button></div>
   </div>
 </div>
 
@@ -1400,42 +1399,42 @@ document.documentElement.setAttribute("data-gate-identity",m);})();
   </div>
 </div>
 
-<script src="vendor/supabase-js-2.110.9.js?v=20261211-v230-context"></script>
-<script src="cloud-sync.js?v=20261211-v230-context"></script>
-<script src="js/engine/exercise-library.js?v=20261211-v230-context"></script>
-<script src="js/engine/session-engine.js?v=20261211-v230-context"></script>
-<script src="js/engine/programming-context.js?v=20261211-v230-context"></script>
-<script src="js/engine/session-builders.js?v=20261211-v230-context"></script>
-<script src="js/engine/personalization.js?v=20261211-v230-context"></script>
-<script src="js/engine/booking-import.js?v=20261211-v230-context"></script>
-<script src="js/app/navigation.js?v=20261211-v230-context"></script>
-<script src="js/app/program-app.js?v=20261211-v230-context"></script>
-<script src="js/app/forms.js?v=20261211-v230-context"></script>
-<script src="js/engine/generation.js?v=20261211-v230-context"></script>
-<script src="js/app/rendering.js?v=20261211-v230-context"></script>
-<script src="js/app/calculations-timers.js?v=20261211-v230-context"></script>
-<script src="js/engine/multiweek-programs.js?v=20261211-v230-context"></script>
-<script src="js/app/readiness-progress.js?v=20261211-v230-context"></script>
-<script src="js/app/client-consultation.js?v=20261211-v230-context"></script>
-<script src="js/trainer/client-phase-track.js?v=20261211-v230-context"></script>
-  <script src="js/trainer/trainer-hub.js?v=20261211-v230-context"></script>
-<script src="js/app/branch-identity.js?v=20261211-v230-context"></script>
-<script src="js/trainer/coaching-support.js?v=20261211-v230-context"></script>
-<script src="js/app/role-governance.js?v=20261211-v230-context"></script>
-<script src="js/app/action-calendar.js?v=20261211-v230-context"></script>
-<script src="js/app/workout-feedback-reports.js?v=20261211-v230-context"></script>
-<script src="js/app/booking-import-ui.js?v=20261211-v230-context"></script>
-<script src="js/app/trainer-audits.js?v=20261211-v230-context"></script>
-<script src="js/app/area-art.js?v=20261211-v230-context"></script>
-<script src="js/app/training-locations.js?v=20261211-v230-context"></script>
-<script src="js/app/branch-switcher.js?v=20261211-v230-context"></script>
-<script src="js/app/work-areas.js?v=20261211-v230-context"></script>
-<script src="js/app/area-tools.js?v=20261211-v230-context"></script>
-<script src="js/app/walkthrough.js?v=20261211-v230-context"></script>
-<script src="js/app/intro-video.js?v=20261211-v230-context"></script>
+<script src="vendor/supabase-js-2.110.9.js?v=20261211-v233-rest-warning"></script>
+<script src="cloud-sync.js?v=20261211-v233-rest-warning"></script>
+<script src="js/engine/exercise-library.js?v=20261211-v233-rest-warning"></script>
+<script src="js/engine/session-engine.js?v=20261211-v233-rest-warning"></script>
+<script src="js/engine/programming-context.js?v=20261211-v233-rest-warning"></script>
+<script src="js/engine/session-builders.js?v=20261211-v233-rest-warning"></script>
+<script src="js/engine/personalization.js?v=20261211-v233-rest-warning"></script>
+<script src="js/engine/booking-import.js?v=20261211-v233-rest-warning"></script>
+<script src="js/app/navigation.js?v=20261211-v233-rest-warning"></script>
+<script src="js/app/program-app.js?v=20261211-v233-rest-warning"></script>
+<script src="js/app/forms.js?v=20261211-v233-rest-warning"></script>
+<script src="js/engine/generation.js?v=20261211-v233-rest-warning"></script>
+<script src="js/app/rendering.js?v=20261211-v233-rest-warning"></script>
+<script src="js/app/calculations-timers.js?v=20261211-v233-rest-warning"></script>
+<script src="js/engine/multiweek-programs.js?v=20261211-v233-rest-warning"></script>
+<script src="js/app/readiness-progress.js?v=20261211-v233-rest-warning"></script>
+<script src="js/app/client-consultation.js?v=20261211-v233-rest-warning"></script>
+<script src="js/trainer/client-phase-track.js?v=20261211-v233-rest-warning"></script>
+  <script src="js/trainer/trainer-hub.js?v=20261211-v233-rest-warning"></script>
+<script src="js/app/branch-identity.js?v=20261211-v233-rest-warning"></script>
+<script src="js/trainer/coaching-support.js?v=20261211-v233-rest-warning"></script>
+<script src="js/app/role-governance.js?v=20261211-v233-rest-warning"></script>
+<script src="js/app/action-calendar.js?v=20261211-v233-rest-warning"></script>
+<script src="js/app/workout-feedback-reports.js?v=20261211-v233-rest-warning"></script>
+<script src="js/app/booking-import-ui.js?v=20261211-v233-rest-warning"></script>
+<script src="js/app/trainer-audits.js?v=20261211-v233-rest-warning"></script>
+<script src="js/app/area-art.js?v=20261211-v233-rest-warning"></script>
+<script src="js/app/training-locations.js?v=20261211-v233-rest-warning"></script>
+<script src="js/app/branch-switcher.js?v=20261211-v233-rest-warning"></script>
+<script src="js/app/work-areas.js?v=20261211-v233-rest-warning"></script>
+<script src="js/app/area-tools.js?v=20261211-v233-rest-warning"></script>
+<script src="js/app/walkthrough.js?v=20261211-v233-rest-warning"></script>
+<script src="js/app/intro-video.js?v=20261211-v233-rest-warning"></script>
 <!-- Last before init.js on purpose: the router has to be the outermost show() wrapper. -->
-<script src="js/trainer/week-planner.js?v=20261211-v230-context"></script>
-<script src="js/app/router.js?v=20261211-v230-context"></script>
-<script src="js/init.js?v=20261211-v230-context"></script>
+<script src="js/trainer/week-planner.js?v=20261211-v233-rest-warning"></script>
+<script src="js/app/router.js?v=20261211-v233-rest-warning"></script>
+<script src="js/init.js?v=20261211-v233-rest-warning"></script>
 </body>
 </html>

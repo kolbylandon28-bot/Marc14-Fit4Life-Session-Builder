@@ -974,53 +974,124 @@ const PROGRAM_REWORK_AREAS = {
   core:{label:"Core / abs",muscles:["core"]},
   conditioning:{label:"Conditioning",muscles:[]},
 };
-let programDayReworkState = {weekIndex:0,dayIndex:0,keep:[],exclude:[],add:[]};
+/* Per-day route. trainingStyle already lives on each session's spec, not on the programme, so a
+   single day can be cardio or mobility without touching the other days. */
+const PROGRAM_REWORK_ROUTES = Object.freeze({
+  resistance:"Lifting", cardio:"Cardio", mobility:"Mobility",
+});
+let programDayReworkState = {weekIndex:0,dayIndex:0,keep:[],exclude:[],add:[],muscles:[],route:"resistance"};
 function programReworkAreaMatches(exercise,area) {
   if (!exercise || !PROGRAM_REWORK_AREAS[area]) return false;
   if (area === "conditioning") return exercise.pattern === "conditioning" || exercise.region === "cardio";
   return (exercise.muscles || []).some((muscle) => PROGRAM_REWORK_AREAS[area].muscles.includes(muscle));
 }
 function programReworkMatchesAny(exercise,areas) { return (areas || []).some((area) => programReworkAreaMatches(exercise,area)); }
-function programReworkAreaButtons(kind) {
-  const selected = new Set(programDayReworkState[kind] || []);
-  return Object.entries(PROGRAM_REWORK_AREAS).map(([key,area]) => '<button type="button" class="program-rework-chip ' + (selected.has(key) ? 'on' : '') + '" aria-pressed="' + selected.has(key) + '" onclick="toggleProgramReworkArea(\'' + kind + '\',\'' + key + '\')">' + escapeHtml(area.label) + '</button>').join("");
+/* Was three chip groups: keep these areas, remove those from every phase, replace with these.
+   It made the coach describe a diff against a workout he did not choose, refused to run until he
+   filled two of them in, and "every phase" read as "every week". Now he states the muscles and
+   locks what he wants kept; every unlocked movement is replaced with one that trains those. */
+function programReworkRouteButtons() {
+  const current = programDayReworkState.route || "resistance";
+  return Object.entries(PROGRAM_REWORK_ROUTES).map(([key,label]) => '<button type="button" class="program-rework-chip ' + (current === key ? 'on' : '') + '" aria-pressed="' + (current === key) + '" onclick="setProgramReworkRoute(\'' + key + '\')">' + escapeHtml(label) + '</button>').join("");
+}
+function setProgramReworkRoute(key) {
+  if (!PROGRAM_REWORK_ROUTES[key]) return false;
+  programDayReworkState.route = key;
+  paintProgramDayRework(); return true;
+}
+function programReworkMuscleButtons() {
+  const selected = new Set(programDayReworkState.muscles || []);
+  return Object.entries(MUSCLE_LABELS).map(([key,label]) => '<button type="button" class="program-rework-chip ' + (selected.has(key) ? 'on' : '') + '" aria-pressed="' + selected.has(key) + '" onclick="toggleProgramReworkMuscle(\'' + key + '\')">' + escapeHtml(label) + '</button>').join("");
+}
+function programReworkLockedNames() {
+  const week = currentProgram && currentProgram.weeks[programDayReworkState.weekIndex];
+  const day = week && week.days[programDayReworkState.dayIndex];
+  return ((day && day.session && day.session.blocks || []).flatMap((block) => block.items || []))
+    .filter((exercise) => exercise && (exercise.locked || exercise.baselineRequired))
+    .map((exercise) => exercise.name + (exercise.locked ? "" : " \u00b7 calibration"));
 }
 function paintProgramDayRework() {
   if (!byId("programDayReworkModal")) return;
-  byId("programReworkKeep").innerHTML = programReworkAreaButtons("keep");
-  byId("programReworkExclude").innerHTML = programReworkAreaButtons("exclude");
-  byId("programReworkAdd").innerHTML = programReworkAreaButtons("add");
-  const labels = (list) => list.map((key) => PROGRAM_REWORK_AREAS[key].label).join(", ") || "none selected";
-  const action = programDayReworkState.exclude.length || programDayReworkState.add.length;
-  byId("programReworkSummary").innerHTML = action
-    ? '<b>Planned rebuild:</b> keep ' + escapeHtml(labels(programDayReworkState.keep)) + '; remove ' + escapeHtml(labels(programDayReworkState.exclude)) + ' from every phase; add ' + escapeHtml(labels(programDayReworkState.add)) + '. Client equipment, limitations, age, experience, and current safety holds remain enforced.'
-    : 'Choose at least one area to remove or add. The full workout—including warm-up, main work, conditioning, and cool-down—will be rechecked against the client’s equipment and limitations.';
+  const lifting = (programDayReworkState.route || "resistance") === "resistance";
+  byId("programReworkRoute").innerHTML = programReworkRouteButtons();
+  byId("programReworkMuscleGroup").hidden = !lifting;
+  byId("programReworkMuscles").innerHTML = programReworkMuscleButtons();
+  const locked = programReworkLockedNames();
+  byId("programReworkLocked").innerHTML = locked.length
+    ? '<span>Staying exactly as it is</span><p>' + escapeHtml(locked.join(" \u00b7 ")) + '</p>'
+    : '<span>Nothing is locked</span><p>Every movement here will be swapped, the main lift included. Close this, tap the lock on anything you want kept, then come back.</p>';
+  const week = currentProgram && currentProgram.weeks[programDayReworkState.weekIndex];
+  const warnings = lifting ? programRestWarnings(week && week.days,programReworkTrainingDays(),programDayReworkState.dayIndex,programDayReworkState.muscles) : [];
+  const note = byId("programReworkSummary");
+  if (note) note.classList.toggle("warn",Boolean(warnings.length));
+  const restLine = warnings.length ? '<br><b>Less than 48 hours of rest:</b> ' + escapeHtml(programRestWarningText(warnings)) + '. Build it anyway if that is what you want.' : '';
+  const chosen = (programDayReworkState.muscles || []).map((key) => MUSCLE_LABELS[key] || key);
+  byId("programReworkSummary").innerHTML = !lifting
+    ? '<b>' + escapeHtml(PROGRAM_REWORK_ROUTES[programDayReworkState.route]) + ' day.</b> Unlocked movements are replaced with ' + (programDayReworkState.route === "cardio" ? 'conditioning work' : 'mobility work') + '. Equipment, limitations, age, experience and safety holds stay enforced.'
+    : chosen.length
+      ? '<b>' + escapeHtml(chosen.join(", ")) + '.</b> Unlocked movements are replaced with movements that train these. Equipment, limitations, age, experience and safety holds stay enforced.'
+      : 'Choose at least one muscle for this day.';
+  if (restLine && note) note.innerHTML += restLine;
 }
-function toggleProgramReworkArea(kind,key) {
-  if (!PROGRAM_REWORK_AREAS[key] || !["keep","exclude","add"].includes(kind)) return false;
-  const list = programDayReworkState[kind], index = list.indexOf(key);
+function toggleProgramReworkMuscle(key) {
+  if (!MUSCLE_LABELS[key]) return false;
+  const list = programDayReworkState.muscles, index = list.indexOf(key);
   if (index >= 0) list.splice(index,1); else list.push(key);
-  if (kind === "exclude" && list.includes(key)) {
-    programDayReworkState.keep = programDayReworkState.keep.filter((item) => item !== key);
-    programDayReworkState.add = programDayReworkState.add.filter((item) => item !== key);
-  } else if (["keep","add"].includes(kind) && list.includes(key)) programDayReworkState.exclude = programDayReworkState.exclude.filter((item) => item !== key);
   paintProgramDayRework(); return true;
 }
 function openProgramDayRework(weekIndex,dayIndex) {
   if (!requireTrainerMutation("regenerate program workouts")) return false;
   const day = currentProgram && currentProgram.weeks[weekIndex] && currentProgram.weeks[weekIndex].days[dayIndex]; if (!day) return false;
-  programDayReworkState = {weekIndex:Number(weekIndex),dayIndex:Number(dayIndex),keep:[],exclude:[],add:[]};
+  programDayReworkState = {weekIndex:Number(weekIndex),dayIndex:Number(dayIndex),keep:[],exclude:[],add:[],
+    muscles:[...((day.session && day.session.spec && day.session.spec.muscles) || [])],
+    route:programReworkRouteOf(day)};
   byId("programDayReworkTitle").textContent = "Regenerate " + day.name;
-  byId("programDayReworkCopy").textContent = "Keep the parts you like, remove an unwanted body area from the entire workout, and replace it with another focus without changing the rest of the program.";
+  byId("programDayReworkCopy").textContent = "Locked movements stay exactly as they are. Everything else is swapped for a different movement that trains the muscles below.";
   byId("programReworkScope").value = currentProgram.starter ? "all" : "single";
-  byId("programReworkPrimary").value = "keep";
   /* Section 12: say up front that a locked workout will not be regenerated. */
   if (programDayIsLocked(day)) showToast(day.name + " is locked \u2014 unlock it to regenerate this workout");
   paintProgramScopeImpact("programReworkScope");
   paintProgramDayRework(); byId("programDayReworkModal").classList.add("open"); return true;
 }
+/* His rule, 2026-12-11: the exact same muscle twice inside 48h, not a near relative. Glutes on
+   Monday and hamstrings on Tuesday stays quiet; glutes twice does not. Never blocks. */
+function programRestWarnings(days,trainingDays,dayIndex,muscles) {
+  const schedule = (trainingDays || []).map(Number), own = Number(schedule[dayIndex]);
+  const mine = new Set(muscles || []);
+  if (!own || !mine.size) return [];
+  const out = [];
+  (days || []).forEach((day,index) => {
+    if (index === Number(dayIndex)) return;
+    const other = Number(schedule[index]); if (!other) return;
+    const raw = Math.abs(other - own), gap = Math.min(raw,7 - raw);
+    if (gap >= 2) return;
+    const shared = ((day.session && day.session.spec && day.session.spec.muscles) || []).filter((muscle) => mine.has(muscle));
+    if (shared.length) out.push({dayIndex:index,name:day.name || "Day " + (index + 1),gap,muscles:shared});
+  });
+  return out;
+}
+function programRestWarningText(warnings) {
+  if (!warnings.length) return "";
+  return warnings.map((item) => item.muscles.map((muscle) => MUSCLE_LABELS[muscle] || muscle).join(", ")
+    + " again " + (item.gap === 0 ? "the same day as " : item.gap + " day after ") + item.name).join(" \u00b7 ");
+}
+function programReworkTrainingDays() {
+  if (!currentProgram || typeof loadProfiles !== "function") return [];
+  const id = currentProgram.setup && currentProgram.setup.profileId;
+  const profile = loadProfiles().find((item) => item.id === id);
+  if (!profile) return [];
+  return inferredTrainingDays(profile,Number(currentProgram.setup.days) || 3);
+}
+function programReworkRouteOf(day) {
+  const requested = day && day.session && day.session.spec && day.session.spec.trainingStyle;
+  if (PROGRAM_REWORK_ROUTES[requested]) return requested;
+  /* mixed / performance / recovery / auto all sit closest to a lifting day in this picker. */
+  return requested === "recovery" ? "mobility" : "resistance";
+}
 function closeProgramDayRework() { const modal = byId("programDayReworkModal"); if (modal) modal.classList.remove("open"); }
 function programReworkTargetMuscles(session,state) {
+  /* The coach said what this day trains. Nothing infers over the top of that. */
+  if ((state.muscles || []).length) return [...state.muscles];
   const excluded = new Set((state.exclude || []).flatMap((area) => PROGRAM_REWORK_AREAS[area].muscles));
   const target = (session.spec && session.spec.muscles || []).filter((muscle) => !excluded.has(muscle));
   [...(state.keep || []),...(state.add || [])].forEach((area) => PROGRAM_REWORK_AREAS[area].muscles.forEach((muscle) => { if (!target.includes(muscle)) target.push(muscle); }));
@@ -1052,9 +1123,11 @@ function regenerateProgramSessionByAreas(oldSession,phase,state,seed) {
   const targetMuscles = programReworkTargetMuscles(oldSession,state), addConditioning = state.add.includes("conditioning"), oldRoute = resolvedTrainingRoute(oldSession.spec || {});
   const spec = {...(oldSession.spec || {}),muscles:targetMuscles,optionIndex:(Number(oldSession.spec && oldSession.spec.optionIndex || 0) + 1) % 3};
   if (addConditioning && oldRoute === "resistance") spec.trainingStyle = "mixed";
+  if (state.route && state.route !== "resistance") { spec.trainingStyle = state.route; spec.muscles = []; }
+  else if (state.route === "resistance" && oldRoute !== "resistance") spec.trainingStyle = "resistance";
   let session = buildBlendedSession(spec,seed);
   session = progressSession(session,phase || {setDelta:0,rirShift:0,rpe:"RPE 7–8",deload:false});
-  const keepPrimary = byId("programReworkPrimary") ? byId("programReworkPrimary").value === "keep" : true;
+  const keepPrimary = false;
   const oldByKey = new Map((oldSession.blocks || []).map((block) => [block.key,block]));
   session.blocks.forEach((block) => {
     const oldBlock = oldByKey.get(block.key), desiredCount = Math.max(1,(oldBlock && oldBlock.items || block.items || []).length);
@@ -1098,20 +1171,25 @@ function regenerateProgramSessionByAreas(oldSession,phase,state,seed) {
   }
   session.calibration = oldSession.calibration ? JSON.parse(JSON.stringify(oldSession.calibration)) : undefined;
   session.purpose = "Coach-regenerated workout that preserves selected priorities while redirecting the unwanted work.";
-  session.rework = {keep:[...state.keep],exclude:[...state.exclude],add:[...state.add],updatedAt:new Date().toISOString(),updatedBy:currentAccountIdentity().displayName};
+  session.rework = {route:state.route || "resistance",muscles:[...(state.muscles || [])],updatedAt:new Date().toISOString(),updatedBy:currentAccountIdentity().displayName};
   normalizeSessionBlockOrder(session); finalizeGeneratedSession(session); markSessionDraft(session,"Workout regenerated with coach-selected focus filters");
   return {session};
 }
 function programReworkDayName(session,state,currentName) {
   if (session.calibration && !session.calibration.supportSession) return currentName;
-  const areas = Object.keys(PROGRAM_REWORK_AREAS).filter((area) => area !== "conditioning" && (session.spec.muscles || []).some((muscle) => PROGRAM_REWORK_AREAS[area].muscles.includes(muscle)));
-  if (state.add.includes("conditioning")) areas.push("conditioning");
-  return areas.slice(0,3).map((area) => PROGRAM_REWORK_AREAS[area].label).join(" + ") || currentName;
+  /* Named from the muscles the coach picked, not from coarse areas. "Glutes + Hamstrings" is the
+     distinction he is making; "Legs" throws it away. */
+  if (state.route && state.route !== "resistance") return PROGRAM_REWORK_ROUTES[state.route] || currentName;
+  const chosen = (state.muscles || []).length ? state.muscles : (session.spec.muscles || []);
+  const shown = chosen.slice(0,3).map((muscle) => MUSCLE_LABELS[muscle] || muscle).join(" + ");
+  if (!shown) return currentName;
+  return shown + (chosen.length > 3 ? " +" + (chosen.length - 3) : "");
 }
 function applyProgramDayRework() {
   if (!currentProgram || !requireTrainerMutation("regenerate program workouts")) return false;
-  const state = {...programDayReworkState,keep:[...programDayReworkState.keep],exclude:[...programDayReworkState.exclude],add:[...programDayReworkState.add]};
-  if (!state.exclude.length && !state.add.length) { showToast("Choose an area to remove or add before regenerating"); return false; }
+  const state = {...programDayReworkState,keep:[...programDayReworkState.keep],exclude:[...programDayReworkState.exclude],add:[...programDayReworkState.add],muscles:[...(programDayReworkState.muscles || [])],route:programDayReworkState.route || "resistance"};
+  const lifting = (state.route || "resistance") === "resistance";
+  if (lifting && !(state.muscles || []).length) { showToast("Choose at least one muscle for this day"); return false; }
   const scope = byId("programReworkScope").value, startWeek = state.weekIndex;
   const weekIndexes = scope === "single" ? [startWeek] : currentProgram.weeks.map((_,index) => index).filter((index) => scope === "all" || index >= startWeek);
   let changed = 0, firstError = "", skippedLocked = [], seed = Math.floor(Date.now() / 1000) % 100000;
@@ -1125,15 +1203,11 @@ function applyProgramDayRework() {
     day.session = result.session; day.name = programReworkDayName(result.session,state,day.name); changed += 1;
   });
   if (!changed) { showToast(firstError || (skippedLocked.length ? "Every workout in that scope is locked \u2014 unlock one to regenerate it" : "No workout could be regenerated with those filters")); return false; }
-  const lockedKept = currentProgram.weeks[startWeek] && currentProgram.weeks[startWeek].days[state.dayIndex];
-  const lockedAgainstRemoval = ((lockedKept && lockedKept.session && lockedKept.session.blocks || []).flatMap((block) => block.items || []))
-    .filter((exercise) => exercise && exercise.locked && programReworkMatchesAny(exercise,state.exclude)).map((exercise) => exercise.name);
-  markCurrentProgramDraft("Coach regenerated " + changed + " workout" + (changed === 1 ? "" : "s") + " with focus filters");
+  markCurrentProgramDraft("Coach swapped the unlocked work in " + changed + " workout" + (changed === 1 ? "" : "s"));
   closeProgramDayRework(); renderProgram();
   const assigned = currentProgram.id && loadAssignedWorkouts().some((assignment) => assignment.programId === currentProgram.id && Number(assignment.programDay) === state.dayIndex + 1);
   showToast(changed + " workout" + (changed === 1 ? "" : "s") + " regenerated \u00b7 review and approve"
     + (skippedLocked.length ? " \u00b7 " + skippedLocked.join(", ") + " locked and left alone" : "")
-    + (lockedAgainstRemoval.length ? " \u00b7 kept " + lockedAgainstRemoval.join(", ") + ", locked despite the removal" : "")
     + (assigned ? " \u00b7 already-published copies were not silently changed" : ""));
   return true;
 }
