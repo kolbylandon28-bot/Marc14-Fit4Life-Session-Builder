@@ -31,8 +31,16 @@ function writeInBodyScans(scans) {
   try { localStorage.setItem(INBODY_KEY, JSON.stringify(scans.slice(0, 500))); return true; }
   catch (_) { showToast("This browser could not save the InBody scan values"); return false; }
 }
-function inBodyScansFor(client) {
-  return loadInBodyScans().filter((scan) => clientMatches(scan.client, client)).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+/* Scans were keyed to a NAME only, so two clients called the same thing shared body
+   composition -- weight, body fat, skeletal muscle. Records written from now on carry
+   profileId and are matched on it exactly. A record without one predates this and still
+   falls back to the name, which is no worse than before and no better: those stay
+   name-keyed until the scan is saved again. */
+function inBodyScansFor(client, profile) {
+  const profileId = profile && profile.id || "";
+  return loadInBodyScans().filter((scan) => (profileId && scan.profileId)
+    ? scan.profileId === profileId
+    : clientMatches(scan.client, client)).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
 }
 function loadBodyGoals() {
   try { const data = JSON.parse(localStorage.getItem(BODY_GOALS_KEY) || "[]"); return Array.isArray(data) ? data : []; }
@@ -42,7 +50,12 @@ function writeBodyGoals(goals) {
   try { localStorage.setItem(BODY_GOALS_KEY, JSON.stringify(goals.slice(0, 500))); return true; }
   catch (_) { showToast("This browser could not save the body-composition goals"); return false; }
 }
-function bodyGoalFor(client) { return loadBodyGoals().find((goal) => clientMatches(goal.client, client)) || null; }
+function bodyGoalFor(client, profile) {
+  const profileId = profile && profile.id || "";
+  return loadBodyGoals().find((goal) => (profileId && goal.profileId)
+    ? goal.profileId === profileId
+    : clientMatches(goal.client, client)) || null;
+}
 function exerciseRecord(label) {
   const name = String(label || "").trim().toLowerCase();
   return findExerciseByName(name) || null;
@@ -870,7 +883,9 @@ function saveInBodyScan() {
   const date = byId("inBodyDate").value, n = inBodyNumber, results = INBODY_NUMERIC_IDS.filter((id) => id !== "inBodyAge").map(n);
   if (!date || !results.some((value) => value != null)) { showToast("Add a scan date and at least one InBody result"); return null; }
   const scan = {
-    id: "inbody-" + Date.now() + "-" + Math.random().toString(16).slice(2), client: selectedTrainerClient, date, savedAt: new Date().toISOString(), unit: byId("inBodyUnit").value,
+    id: "inbody-" + Date.now() + "-" + Math.random().toString(16).slice(2), client: selectedTrainerClient,
+    profileId: (loadProfiles().find((item) => clientMatches(item.name, selectedTrainerClient)) || {}).id || "",
+    date, savedAt: new Date().toISOString(), unit: byId("inBodyUnit").value,
     subject: { inBodyId: byId("inBodyClientId").value.trim(), height: byId("inBodyHeight").value.trim(), age: n("inBodyAge"), sex: byId("inBodySex").value, testTime: byId("inBodyTime").value },
     weight: n("inBodyWeight"), smm: n("inBodySmm"), fatMass: n("inBodyFatMass"), pbf: n("inBodyPbf"), bmi: n("inBodyBmi"), visceral: n("inBodyVisceral"), ecw: n("inBodyEcw"), score: n("inBodyScore"),
     water: { icw: n("inBodyIcw"), ecw: n("inBodyExtracellularWater"), totalBodyWater: n("inBodyTotalBodyWater"), dryLeanMass: n("inBodyDryLeanMass"), leanBodyMass: n("inBodyLeanBodyMass") },

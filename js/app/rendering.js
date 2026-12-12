@@ -463,6 +463,10 @@ function plannedRepCeiling(rx, exercise) {
   return cap ? Math.min(top, cap) : top;
 }
 function recommendedLoadFor(client, exercise, rx) {
+  /* Reads the newest set, today's included, on purpose: beat the rep target on a set and the
+     next set is recommended heavier. The owner asked for that set-to-set response and it is
+     the behaviour he built. Note it compounds -- an easy set can add 5%, and four easy sets
+     in a row land near +20% by the last one. */
   const entries = loadProgress().filter((item) => item.type === "set" && clientMatches(item.client,client) && item.label === exercise.name && item.data && Number(item.data.load) > 0 && ["lb","kg"].includes(item.data.unit));
   if (!entries.length) return { load:null,unit:"lb",label:"Establish a baseline",note:"No load history yet. Start with a form-first weight that leaves the prescribed reps in reserve; the next workout will use it for a recommendation." };
   const last = entries[0].data, completedReps = Number(last.reps);

@@ -131,7 +131,7 @@ function goalContractCurrentEvidence(profile,contractValue) {
     return {value,source:matches[0] ? "Latest logged " + (contract.exercise || matches[0].label) : "No matching exercise result yet",automatic:true};
   }
   if (type === "body_weight" || type === "body_fat") {
-    const scan = inBodyScansFor(profile.name)[0], value = scan ? goalNumber(type === "body_weight" ? scan.weight : scan.pbf) : null;
+    const scan = inBodyScansFor(profile.name,profile)[0], value = scan ? goalNumber(type === "body_weight" ? scan.weight : scan.pbf) : null;
     return {value,source:scan ? "Latest body-composition scan · " + new Date(scan.date + "T12:00:00").toLocaleDateString() : "No body-composition scan yet",automatic:true};
   }
   return {value:contract.currentValue,source:contract.currentValue == null ? "Current value needs an update" : "Client or trainer update",automatic:false};

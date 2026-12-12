@@ -84,7 +84,14 @@ function trainerBeep(frequency) {
 }
 let trainerWakeLock = null;
 async function syncTrainerWakeLock() {
-  const active = restTimer.running || intervalTimer.running;
+  /* A rest timer is not the only time she needs the screen on. Between sets, with no timer
+     running, the phone slept and she had to wake it to log a set. */
+  /* Must be the VISIBLE screen, not merely an unfinished workout: leaveActiveWorkout
+     deliberately keeps activeWorkout so progress survives, so keying off that alone
+     would hold the screen on long after she walked away. */
+  const inWorkout = typeof currentView !== "undefined" && currentView === "active-workout"
+    && typeof activeWorkout !== "undefined" && activeWorkout && activeWorkout.assignmentId;
+  const active = restTimer.running || intervalTimer.running || Boolean(inWorkout);
   try {
     if (active && !trainerWakeLock && navigator.wakeLock) trainerWakeLock = await navigator.wakeLock.request("screen");
     if (!active && trainerWakeLock) { await trainerWakeLock.release(); trainerWakeLock = null; }
