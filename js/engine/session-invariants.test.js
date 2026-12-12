@@ -46,7 +46,7 @@ const api = new Function(
   grab(/function blockGroupPairs\(block,excludedNames\)[\s\S]*?\n\}/, "blockGroupPairs") + "\n" +
   grab(/function rebuildBlockGroups\(block,forcedPair,excludedNames\)[\s\S]*?\n\}/, "rebuildBlockGroups") + "\n" +
   grab(/function eligibleFor\(spec\)[\s\S]*?\n\}/, "eligibleFor") + "\n" +
-  ["exercise-library.js","session-engine.js","session-builders.js","personalization.js"].map(eng).join("\n") +
+  ["exercise-library.js","session-engine.js","programming-context.js","session-builders.js","personalization.js"].map(eng).join("\n") +
   "; return { buildSession, experienceKey, goalRx, effortText, RX_TABLE, NO_CEILING_BLOCKS, WORKING_RIR_MAX, unequippedPool, eligible };")();
 
 const spec = (o) => Object.assign({

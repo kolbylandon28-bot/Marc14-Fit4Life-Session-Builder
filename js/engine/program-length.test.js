@@ -99,7 +99,22 @@ t("a two-week return measures then consolidates",
     t(`  every week carries a directive the client can read`,
       weeks.every((p) => typeof p.directive === "string" && p.directive.length > 30), true);
     t(`  no week asks for failure`, weeks.every((p) => Math.min.apply(null, p.rirTarget) >= 2), true);
-    t(`  only week 1 drops a set`, weeks.map((p) => p.setDelta), [-1, ...Array(n - 1).fill(0)]);
+    t(`  only week 1 drops a set`, weeks.filter((p) => p.setDelta < 0).length, 1);
+    t(`  and the one that drops it is week 1`, weeks[0].setDelta, -1);
+    /* At one week the last week IS week 1, which drops a set by design. */
+    t(`  the last week never adds volume of its own`, weeks[weeks.length - 1].setDelta, n === 1 ? -1 : 0);
+    /* His call 2026-12-11: the middle climbs. So assert the SHAPE of a climb rather than a
+       fixed array - volume only ever goes on, never comes off again mid-block, and effort
+       only ever tightens. A flat middle would pass these too; the nine-week case below is
+       what pins the actual rungs. */
+    const mid = weeks.slice(1, -1);
+    t(`  the middle only ever adds volume`, mid.every((p) => p.setDelta === 0 || p.setDelta === 1), true);
+    t(`  and it never takes that volume back`,
+      mid.every((p, i) => i === 0 || p.setDelta >= mid[i - 1].setDelta), true);
+    t(`  the middle's effort only tightens, never slackens`,
+      mid.every((p, i) => i === 0 || (p.rirTarget[0] <= mid[i - 1].rirTarget[0] && p.rirTarget[1] <= mid[i - 1].rirTarget[1])), true);
+    t(`  and no middle week is harder than the week that completes the block`,
+      mid.every((p) => p.rirTarget[0] >= weeks[weeks.length - 1].rirTarget[0]), true);
   });
   const prog = block("progressive", n);
   t(`a ${n}-week progressive block has ${n} week${n === 1 ? "" : "s"}`, prog.length, n);
@@ -110,9 +125,28 @@ t("a two-week return measures then consolidates",
 /* ---------- a nine-week starter, spelled out, because it was the broken case ---------- */
 {
   const nine = block("starter", 9);
-  t("a nine-week starter learns, repeats seven times, then completes",
+  t("a nine-week starter learns, then climbs through three rungs, then completes",
     nine.map((p) => p.name),
-    ["Learn the rhythm", ...Array(7).fill("Repeat with confidence"), "Own the routine"]);
+    ["Learn the rhythm","Repeat with confidence","Repeat with confidence","Repeat with confidence",
+     "Add a working set","Add a working set","Tighten the effort","Tighten the effort","Own the routine"]);
+  t("the nine-week climb puts volume on before it tightens effort",
+    nine.map((p) => p.setDelta), [-1,0,0,0,1,1,1,1,0]);
+  t("and its effort walks 3-4 down to 2-3, one rung at a time",
+    nine.map((p) => p.rirTarget.join("-")),
+    ["3-4","3-3","3-3","3-3","3-3","3-3","2-3","2-3","2-3"]);
+  const nineReturn = block("return", 9);
+  t("a nine-week return rebuilds, then rebuilds volume, then closes the gap",
+    nineReturn.map((p) => p.name),
+    ["Find today's numbers","Rebuild","Rebuild","Rebuild","Rebuild the volume","Rebuild the volume",
+     "Close the gap","Close the gap","Consolidate"]);
+  t("and the return block never asks for a rep past the last one in reserve",
+    nineReturn.every((p) => p.rirTarget[0] >= 2), true);
+  t("a four-week starter reaches the second rung but not the third",
+    block("starter", 4).map((p) => p.name),
+    ["Learn the rhythm","Repeat with confidence","Add a working set","Own the routine"]);
+  t("a five-week starter reaches all three rungs",
+    block("starter", 5).map((p) => p.name),
+    ["Learn the rhythm","Repeat with confidence","Add a working set","Tighten the effort","Own the routine"]);
   t("it fires the transition review ONCE, not seven times",
     nine.filter((p) => p.reviewType === "starter_completion").length, 1);
   t("and the transition review is on week 9",

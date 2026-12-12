@@ -1,5 +1,5 @@
-const CACHE_NAME = "fit4life-shell-2026-12-11-v229-length";
-const ASSET_VERSION = "20261211-v229-length";
+const CACHE_NAME = "fit4life-shell-2026-12-11-v230-context";
+const ASSET_VERSION = "20261211-v230-context";
 const SHELL = [
   "/",
   "/index.html",
@@ -32,6 +32,7 @@ const SHELL = [
   // had nothing at the new ?v= URL and the offline promise broke.
   "/js/engine/exercise-library.js?v=" + ASSET_VERSION,
   "/js/engine/session-engine.js?v=" + ASSET_VERSION,
+  "/js/engine/programming-context.js?v=" + ASSET_VERSION,
   "/js/engine/session-builders.js?v=" + ASSET_VERSION,
   "/js/engine/personalization.js?v=" + ASSET_VERSION,
   "/js/engine/booking-import.js?v=" + ASSET_VERSION,

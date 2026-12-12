@@ -34,7 +34,7 @@ const api = new Function("getProfiles",
   grab(/function blockGroupPairs\(block,excludedNames\)[\s\S]*?\n\}/, "blockGroupPairs") + "\n" +
   grab(/function rebuildBlockGroups\(block,forcedPair,excludedNames\)[\s\S]*?\n\}/, "rebuildBlockGroups") + "\n" +
   grab(/function eligibleFor\(spec\)[\s\S]*?\n\}/, "eligibleFor") + "\n" +
-  ["exercise-library.js","session-engine.js","session-builders.js","personalization.js"].map(eng).join("\n") +
+  ["exercise-library.js","session-engine.js","programming-context.js","session-builders.js","personalization.js"].map(eng).join("\n") +
   "; return { buildSession, pairable, canSuperset, buildSupersets, LIBRARY, RESTORABLE_PAIR_BLOCKS };")(() => PROFILES);
 
 let pass = 0, fail = 0;

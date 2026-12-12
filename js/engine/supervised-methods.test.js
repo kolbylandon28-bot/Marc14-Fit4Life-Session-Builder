@@ -35,7 +35,7 @@ const api = new Function(
   grab(/function blockGroupPairs\(block,excludedNames\)[\s\S]*?\n\}/, "blockGroupPairs") + "\n" +
   grab(/function rebuildBlockGroups\(block,forcedPair,excludedNames\)[\s\S]*?\n\}/, "rebuildBlockGroups") + "\n" +
   grab(/function eligibleFor\(spec\)[\s\S]*?\n\}/, "eligibleFor") + "\n" +
-  ["exercise-library.js","session-engine.js","session-builders.js","personalization.js"].map(eng).join("\n") +
+  ["exercise-library.js","session-engine.js","programming-context.js","session-builders.js","personalization.js"].map(eng).join("\n") +
   "; return { buildSession, MODIFIERS, MODIFIER_BY_KEY, applyModifier, expandWithModifiers, LIBRARY, PRESCRIBE_RIR_MIN };")();
 
 let pass = 0, fail = 0;

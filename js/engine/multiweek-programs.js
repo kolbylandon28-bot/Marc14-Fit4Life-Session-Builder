@@ -142,7 +142,7 @@ function syncProgramMode(preserveDays) {
     if (note) note.innerHTML = programWeeksNote("Starter rhythm \u00b7 recommended for new clients", [
       "Two recognizable workouts repeat for " + programWeeksWord(weeks.value) + ".",
       "Week 1 learns the plan and carries a client review.",
-      programWeeksMiddleCopy(weeks.value,"repeat it with a small progression, never swapping the exercise menu"),
+      programWeeksMiddleCopy(weeks.value,"add a working set and then tighten the effort, never swapping the exercise menu"),
       programWeeksLastCopy(weeks.value,"builds confidence and carries a transition review"),
     ]);
   } else if (mode === "return") {
@@ -152,7 +152,7 @@ function syncProgramMode(preserveDays) {
     if (note) note.innerHTML = programWeeksNote("Return rhythm \u00b7 trained before, been away", [
       programWeeksWord(weeks.value,true) + " to re-establish loads, not to learn the movements.",
       "Week 1 measures where the strength actually is and carries a review.",
-      programWeeksMiddleCopy(weeks.value,"add load only where every rep was clean"),
+      programWeeksMiddleCopy(weeks.value,"rebuild the volume first, then close the gap on the old loads"),
       programWeeksLastCopy(weeks.value,"makes it repeatable, with a review before any progressive block"),
     ]);
   } else {
@@ -263,6 +263,32 @@ function programPhase(week) {
    between repeat the middle. `weeks` defaults to 3, so the three-week case is unchanged to the
    byte, and the week === 1 test comes before the last-week test so a one-week block is a learning
    week rather than a completion. */
+/* His call 2026-12-11: the middle weeks of a long block CLIMB, they do not repeat. Three doses
+   are spread evenly across however many middle weeks there are: hold, add a working set, then
+   tighten the effort. Volume before intensity, never both in one week, and never past the last
+   week's own target. At one middle week only the first rung is reached, which is why a
+   three-week block is unchanged to the byte. */
+function programMiddleRung(week, total, rungs) {
+  const middles = Math.max(1, Number(total) - 2), step = Math.max(0, Number(week) - 2);
+  const rung = rungs[Math.min(rungs.length - 1, Math.floor(step * rungs.length / middles))];
+  return { ...rung, rirTarget:[...rung.rirTarget] };
+}
+const STARTER_MIDDLE_RUNGS = [
+  { name:"Repeat with confidence", setDelta:0, rirTarget:[3,3],
+    directive:"Repeat the same workouts. Add only the smallest load or one clean rep when last week felt controlled\u2014never change both at once." },
+  { name:"Add a working set", setDelta:1, rirTarget:[3,3],
+    directive:"Same exercises and the same effort, with one more working set where it is shown. More practice at a weight you already own is the cheapest progress there is." },
+  { name:"Tighten the effort", setDelta:1, rirTarget:[2,3],
+    directive:"Hold the set count and finish each set one rep closer to the limit. Still never to failure - stop while the last rep looks like the first." },
+];
+const RETURN_MIDDLE_RUNGS = [
+  { name:"Rebuild", setDelta:0, rirTarget:[2,3],
+    directive:"Same movements. Add 2.5-5% only where every rep last week was clean. Chasing an old number is how the back goes." },
+  { name:"Rebuild the volume", setDelta:1, rirTarget:[2,3],
+    directive:"Loads hold where they are and one working set goes on. The tissue needs the work more than it needs the weight right now." },
+  { name:"Close the gap", setDelta:1, rirTarget:[2,2],
+    directive:"Now move the loads up where the reps have been clean two weeks running. One rep in reserve, not none - the old number is not worth the setback." },
+];
 function starterProgramPhase(week, weeks) {
   const total = Math.max(1, Number(weeks) || 3);
   if (week === 1) return {
@@ -275,12 +301,7 @@ function starterProgramPhase(week, weeks) {
     reviewTitle:"Week 1 client review",
     reviewPrompt:"Ask about workout difficulty, exercise clarity, session length, soreness, pain, confidence, and schedule fit before Week 2.",
   };
-  if (week < total) return {
-    name:"Repeat with confidence",
-    setDelta:0,
-    rirTarget:[3,3], reserve:true, note:"",
-    directive:"Repeat the same workouts. Add only the smallest load or one clean rep when Week 1 felt controlled—never change both at once.",
-  };
+  if (week < total) return { ...programMiddleRung(week, total, STARTER_MIDDLE_RUNGS), reserve:true, note:"" };
   return {
     name:"Own the routine",
     setDelta:0,
@@ -307,12 +328,7 @@ function returnProgramPhase(week, weeks) {
     reviewTitle:"Week 1 return review",
     reviewPrompt:"Ask what felt rusty rather than hard, where the old niggles spoke up, how the loads compared to memory, and whether the week fit the schedule.",
   };
-  if (week < total) return {
-    name:"Rebuild",
-    setDelta:0,
-    rirTarget:[2,3], reserve:true, note:"",
-    directive:"Same movements. Add 2.5-5% only where every rep last week was clean. Chasing an old number is how the back goes.",
-  };
+  if (week < total) return { ...programMiddleRung(week, total, RETURN_MIDDLE_RUNGS), reserve:true, note:"" };
   return {
     name:"Consolidate",
     setDelta:0,

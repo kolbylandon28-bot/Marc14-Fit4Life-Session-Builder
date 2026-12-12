@@ -6,8 +6,8 @@ States: NOT STARTED · IN PROGRESS · SHIPPED vNNN · DEFERRED (with the reason 
 
 | # | Section | State | Ships in | Notes |
 |---|---------|-------|----------|-------|
-| 1 | Variables work together | NOT STARTED | — | the core complaint; needs the resolved-context seam |
-| 2 | Decision hierarchy | NOT STARTED | — | safety → capability → equipment → time → experience → goals → preferences → optimisation |
+| 1 | Variables work together | PARTIAL v230 | v230 | the seam exists and both routes read it; one of seven bounds populated (effort) |
+| 2 | Decision hierarchy | PARTIAL v230 | v230 | safety now outranks a saved prescription and reaches the cardio route; the rest of the order is unchanged |
 | 3 | Split builder (auto / preset / custom) | NOT STARTED | — | cousin's exact split is the acceptance test |
 | 4 | Top-down generation | NOT STARTED | — | weekly volume decided BEFORE sessions |
 | 5 | Exercise selection with reasons | NOT STARTED | — | gated on library metadata; see metadata plan |
@@ -24,7 +24,7 @@ States: NOT STARTED · IN PROGRESS · SHIPPED vNNN · DEFERRED (with the reason 
 | 16 | Trainer-efficient interface | PARTIAL v227 | v227 | scope preview + week toolbar; the validation readout of 14 is still unrendered |
 | 17 | Preserve history | PARTIAL v226 | v226 | a trained week is now read-only to copy/paste and the scope filter is fixed; still no tombstones |
 | 18 | Five test scenarios | NOT STARTED | — | postpartum · cousin's split · beginner · advanced-limited · editing sequence |
-| 19 | Centralised, incremental, explained | ONGOING | — | the spec is in the repo; deep dive ran 2026-12-11 |
+| 19 | Centralised, incremental, explained | ONGOING | v230 | one frozen context, reasons travel with the bound; increments 2-8 widen the same shape |
 
 ## Owner additions after the spec (2026-12-11)
 - Open to PREGENERATED beginner and returner programmes.
@@ -237,3 +237,107 @@ refactor renamed while the behaviour was intact; replaced with three assertions 
   ties going down (fewer slots is the safe side).
 
 Suite 65 clean, six branch guards green.
+
+---
+
+## V230 - the keystone's first stone, and the middle of a long block climbs (2026-12-11)
+
+Four changes. Three of them are his answers; the fourth is the one I was asked to decide.
+
+### 1. The middle weeks of a long starter or return block CLIMB (his answer, Q4)
+
+Before: both phase tables had week 1, "week 2", and everything-else. V229 made them length-aware
+but the middle still REPEATED - a nine-week starter gave seven identical "Repeat with confidence"
+weeks. He chose climb over deload-every-fourth.
+
+Now the middle walks three rungs, spread evenly over however many middle weeks exist:
+
+  starter   hold [3,3] d0  ->  add a working set [3,3] d+1  ->  tighten the effort [2,3] d+1
+  return    hold [2,3] d0  ->  rebuild the volume [2,3] d+1 ->  close the gap [2,2] d+1
+
+Volume before intensity, never both in one week, never past the last week's own target. A
+nine-week starter now reads: Learn / Repeat x3 / Add a set x2 / Tighten x2 / Own the routine,
+with setDeltas [-1,0,0,0,1,1,1,1,0]. At ONE middle week only the first rung is reached, which is
+why the three-week block is unchanged to the byte - still asserted.
+
+HONEST LIMIT: the phase table moves sets and effort only. The load climb lives in the week's
+directive ("add 2.5-5% only where every rep last week was clean"), which is where it already was.
+So three distinct doses over seven weeks, not seven.
+
+### 2. The cardio route stops skipping the only safety effort cap in the engine
+
+buildSession applies the limitation effort cap on its line 53. The cardio route returns
+buildCardioSession on its line 7. For the life of the app, a client tagged with a limitation that
+caps effort got the same interval numbers as an untagged one. Measured, at a fixed seed:
+
+  architecture   shipped today          tagged lowintensity, now
+  aerobic        RPE 4-6 conversational  RPE 4-6, floor 4 RECORDED (already at the floor)
+  tempo          RPE 7-8                 RPE 6, held back
+  intervals      RPE 8-9                 RPE 6, held back
+
+Untagged sessions are unchanged on all three. Bonus: cardioPrescriptionForSpec authors rir but no
+rpe, and the session prescription never went through withEffortText - so every cardio session now
+carries a readable session-level effort number either way.
+
+One honesty note I got right only on the second pass: a floor that does not actually lower the
+effort now KEEPS the prescription's own note. Overwriting "conversational; finish able to
+continue" with "held back by a reported limitation" on an aerobic session that was never held
+back is a false statement on the client's card.
+
+### 3. A saved prescription can no longer breach a medical floor (my call, Q2)
+
+He asked what I thought was best on pulling increment 4 forward. I pulled the SAFETY HALF forward
+and left the rest queued, because the two defects have the same cause - an effort bound being
+bypassed - and one mechanism fixes both.
+
+The merge was a bare spread with nothing after it:
+    exercise.rx = {...(exercise.rx || block.rx || {}),...saved};
+rirFloor was carried onto the object and never enforced. Measured before: a lowintensity client
+builds Chair squat at rir [4,4] "held back by a reported limitation"; add a saved prescription and
+the same seed returns rir [0,0], load 95% 1RM, tempo explosive - with rirFloor 4 still sitting on
+the object. auditWorkout scored that session 98 and passed it. And because this runs inside
+finalizeGeneratedSession, the LAST step of both live paths, it also undid the coach's own "reduce"
+and the readiness hold.
+
+Now it goes through withResolvedSavedRx: tighter bound wins from whichever side it arrives, the
+enforcement that was skipped runs, and what the coach asked for is recorded as rx.overruled so an
+overridden saved number is visible rather than silently discarded. Where there is NO bound the
+saved number is applied exactly as written - asserted, because the fix must not make the engine
+start overruling a trainer who has no limitation to answer to.
+
+NOT done, still queued as the rest of increment 4: the repair carry-across at
+readiness-progress.js:1391, soloDay and coachAdjustment on the program day spec, and the
+no-side-door grep guard.
+
+### 4. The seam: js/engine/programming-context.js (increment 1, his answer Q1)
+
+resolveProgrammingContext(spec) returns ONE frozen answer to "what is this client allowed to be
+asked for today", with exactly one populated bound - intensity {rirFloor, rirCeiling, because[]} -
+and six more declared and empty so increments 5, 6 and 8 widen this shape instead of inventing a
+second one. The reason travels with the bound so it survives the per-block note overwrite.
+narrowProgrammingContext can only tighten a bound, never loosen one.
+
+The resistance path does not move. Asserted directly: the context produces the identical numbers
+applyLimitationRxCaps did, for every one of the 34 tags and for the combinations.
+
+A bug of mine that the equivalence assertion caught: Number(null) is 0 and Number.isFinite(0) is
+true, so "is there a bound" written as Number.isFinite(Number(x)) answers YES for an absent bound
+and applied a floor of zero - which put "held back by a reported limitation" on every untagged
+client's card. One reader, programmingBoundValue, for all of them now.
+
+### What this does NOT fix
+
+Exactly ONE of the 34 limitation rules carries a rirFloor: lowintensity. And lowintensity is
+explicitly excluded from the safety chips at js/app/program-app.js:1666, so a trainer cannot tick
+it. This increment fixes the plumbing; increment 3 is what makes the tag reachable. Pinned by
+test so a later widening is a deliberate act.
+
+### Verification
+
+70 test files passing, 0 failing, by exit code. program-length 347 assertions, programming-context
+76. Six branch guards ok, no-stray-blue and button-contrast ok. 38 ?v= tags, unique = 1, cache
+trio agrees on v230-context.
+
+Adding a new engine file broke SEVEN harnesses at once, because each concatenates the engine files
+by hand. They are fixed, and there is now a guard asserting that every harness which builds a
+session loads the context file - it watches 7 of them, verified non-vacuous.

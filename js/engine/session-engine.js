@@ -209,6 +209,10 @@ function auditWorkout(session) {
 }
 function applySavedExerciseProgramming(session) {
   if (!session || !session.spec) return session;
+  /* Resolved once. The session usually arrives carrying its context; the blended, calibration
+     and state-at-seed paths do not pass one, so it is derived from the spec rather than left
+     absent - this is the last step before the audit and nothing downstream re-checks it. */
+  const ctx = typeof programmingContextFor === "function" ? programmingContextFor(session.spec, session.programmingContext) : null;
   const profile = session.spec.profileId && loadProfiles().find((item) => item.id === session.spec.profileId);
   const prescriptions = { ...(profile && profile.exercisePrescriptions || {}),...(session.spec.exercisePrescriptions || {}) };
   const substitutions = { ...(profile && profile.exerciseSubstitutions || {}),...(session.spec.exerciseSubstitutions || {}) };
@@ -243,7 +247,9 @@ function applySavedExerciseProgramming(session) {
     if (first && second && first !== second && RESTORABLE_PAIR_BLOCKS.includes(block.key) && pairable(first,second)) rebuildBlockGroups(block,[first,second],[first.name,second.name]);
     (block.items || []).forEach((exercise) => {
       const saved = prescriptions[exerciseId(exercise)];
-      if (saved) { exercise.rx = {...(exercise.rx || block.rx || {}),...saved}; if (saved.cue) exercise.cue = saved.cue; }
+      /* Was a bare spread: {...(exercise.rx || block.rx || {}),...saved}. Nothing ran after it,
+         so rirFloor was carried onto the object and never enforced. */
+      if (saved) { exercise.rx = withResolvedSavedRx(exercise.rx || block.rx || {}, saved, ctx); if (saved.cue) exercise.cue = saved.cue; }
     });
   });
   return session;
@@ -2465,7 +2471,7 @@ function mixedConditioningPrescription(spec, architecture) {
   if (architecture.id === "volume") return { sets:"4", reps:"3 min tempo", rest:"90 sec easy", rir:[3,3], reserve:false, note:"controlled, sustainable pace" };
   return { sets:"1", reps:(minutes <= 45 ? "12–18" : "18–25") + " min continuous", rest:"none", rir:[4,5], reserve:false, note:"conversational to moderately challenging" };
 }
-function buildCardioSession(spec, seed, pool) {
+function buildCardioSession(spec, seed, pool, inheritedContext) {
   const rng = makeRng(seed || 1), g = GOALS[spec.goal], architecture = optionArchitectureForSpec(spec), preference = cardioPreferencesFor(spec);
   const cardioBase = pool.filter((ex) => ex.finisher !== true && ex.pattern === "conditioning" && (ex.zone === "cardio" || ex.region === "cardio"));
   let candidates = cardioBase.filter((ex) => matchesCardioPreference(ex,preference));
@@ -2476,7 +2482,14 @@ function buildCardioSession(spec, seed, pool) {
   const sorted = shuffle(candidates,rng).sort((a,b) => cardioModalityFor(a).localeCompare(cardioModalityFor(b)) || a.name.localeCompare(b.name));
   const offset = Math.floor(rng() * Math.max(1,sorted.length)), index = (offset + Math.abs(Number(spec.optionIndex || 0))) % Math.max(1,sorted.length);
   const chosen = sorted[index];
-  const mainRx = cardioPrescriptionForSpec(spec,architecture);
+  /* THE FIX. buildSession applies the limitation effort cap on its line 53; the cardio route
+     returns on its line 7, so this prescription had never met a cap in the life of the app. A
+     lowintensity or nostraining client - the tags that exist for cleared-cardiac and
+     deconditioned people - got the same interval numbers as an untagged one.
+     withEffortText runs inside the hold, and runs here when there is no hold, so every cardio
+     session now carries a session-level effort number either way. */
+  const programming = programmingContextFor(spec, inheritedContext);
+  const mainRx = withEffortText(withProgrammingIntensity(programming, cardioPrescriptionForSpec(spec,architecture)));
   const warmupPool = pool.filter((ex) => ex.finisher !== true && Array.isArray(ex.preps) && ex.preps.includes("general") && (cardioModalityFor(ex) === "other" || matchesCardioPreference(ex,preference)));
   const sameModeWarmup = warmupPool.find((ex) => chosen && cardioModalityFor(ex) === cardioModalityFor(chosen));
   const warmups = [];
@@ -2508,5 +2521,5 @@ function buildCardioSession(spec, seed, pool) {
     athletic:"This route develops the aerobic or repeat-effort engine that supports sport work; speed and power remain available through the performance route.",
     recovery:"The effort remains easy enough to promote movement and circulation without adding a hard training stress.",
   };
-  return finalizeGeneratedSession({ spec, goalLabel:g.label, prescription:mainRx, rationale:(goalNotes[spec.goal] || "Cardio is the primary training stimulus for this session.") + " Main mode: " + modality + ". " + architecture.description + preferenceNote, blocks, poolCount:pool.length, optionArchitecture:architecture, trainingRoute:"cardio" });
+  return finalizeGeneratedSession({ spec, goalLabel:g.label, prescription:mainRx, rationale:(goalNotes[spec.goal] || "Cardio is the primary training stimulus for this session.") + " Main mode: " + modality + ". " + architecture.description + preferenceNote, blocks, poolCount:pool.length, optionArchitecture:architecture, trainingRoute:"cardio", programmingContext:programming });
 }

@@ -15,7 +15,10 @@ function buildSession(spec, seed) {
   const prof = ageProfile(spec.age);
   const pool = eligible(spec, spec.age);
   const optionArchitecture = optionArchitectureForSpec(spec);
-  if (resolvedTrainingRoute(spec) === "cardio") return buildCardioSession(spec,seed,pool);
+  /* Resolved ONCE, before the route branches - which is the whole point. The cardio route
+     returns on the next line, and that is why it used to miss the effort cap entirely. */
+  const ctx = resolveProgrammingContext(spec);
+  if (resolvedTrainingRoute(spec) === "cardio") return buildCardioSession(spec,seed,pool,ctx);
   // Slot budget must respect the CLOCK. A strength session with 3-5 min rest
   // simply cannot fit as many exercises as a fat-loss circuit with 30s rest.
   // Estimate: minutes available (after warm-up) / (sets x time-per-set).
@@ -60,8 +63,10 @@ function buildSession(spec, seed) {
      lowintensity tag left a hypertrophy client at RPE 8-9 "last set within 1-2 of failure",
      byte-identical to an untagged one. spec.limitations is kept as a fallback for any
      caller that does pass it. */
-  const limitationTags = spec.injuries || spec.limitations;
-  const ageRx = applyLimitationRxCaps(ageAdjustRx(baseRx, spec.age, spec.goal), limitationTags);
+  /* The cap now comes off the resolved context instead of being re-derived here. Same floor,
+     same note text, same numbers on this path - the difference is that one other path can
+     read it too. */
+  const ageRx = withProgrammingIntensity(ctx, ageAdjustRx(baseRx, spec.age, spec.goal));
   const tp = TIME_PROFILE[spec.minutes] || TIME_PROFILE[60];
   const mainRx = {
     ...ageRx,
@@ -179,6 +184,9 @@ function buildSession(spec, seed) {
     poolCount: pool.length,
     optionArchitecture,
     trainingRoute: route,
+    /* Carried onto the session so the REASON survives the per-block note overwrite, and so a
+       later caller reads the same resolution instead of re-deriving a different one. */
+    programmingContext: ctx,
   });
 }
 

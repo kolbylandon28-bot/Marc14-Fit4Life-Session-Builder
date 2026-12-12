@@ -33,7 +33,7 @@ const api = new Function(
   grab(/function blockGroupPairs\(block,excludedNames\)[\s\S]*?\n\}/, "blockGroupPairs") + "\n" +
   grab(/function rebuildBlockGroups\(block,forcedPair,excludedNames\)[\s\S]*?\n\}/, "rebuildBlockGroups") + "\n" +
   grab(/function eligibleFor\(spec\)[\s\S]*?\n\}/, "eligibleFor") + "\n" +
-  ["exercise-library.js","session-engine.js","session-builders.js","personalization.js","multiweek-programs.js"].map(eng).join("\n") +
+  ["exercise-library.js","session-engine.js","programming-context.js","session-builders.js","personalization.js","multiweek-programs.js"].map(eng).join("\n") +
   "; return { RX_TABLE, effortText, normalizeRir, rpeRangeFromRir, holdEffortBack, shiftEffort," +
   " clampPrescribedRir, ageAdjustRx, blockRx, buildSession, progressSession, programPhase," +
   " PRESCRIBE_RIR_MIN, PRESCRIBE_RIR_MAX, BLOCK_EFFORT };")();

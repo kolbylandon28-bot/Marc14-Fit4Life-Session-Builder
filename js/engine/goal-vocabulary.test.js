@@ -22,7 +22,7 @@ const grab = (re, label) => {
 };
 
 vm.runInContext(
-  ["js/engine/exercise-library.js","js/engine/session-engine.js","js/engine/personalization.js",
+  ["js/engine/exercise-library.js","js/engine/session-engine.js","js/engine/programming-context.js","js/engine/personalization.js",
    "js/engine/generation.js","js/engine/session-builders.js"].map(read).join("\n")
   + "\nfunction currentGymEquipment(){return{zones:[]}}"
   + "\n" + grab(/function blockGroupPairs\(block,excludedNames\)[\s\S]*?\n\}/, "blockGroupPairs")
