@@ -14,15 +14,15 @@ States: NOT STARTED · IN PROGRESS · SHIPPED vNNN · DEFERRED (with the reason 
 | 6 | Overlap, volume, recovery | NOT STARTED | — | secondary muscles must not get full-set credit |
 | 7 | Starter / returner / standard | PARTIAL | — | all three exist; they fork rather than share strategy |
 | 8 | Multi-week progression | PARTIAL | — | weeks differ; not conditional on completing the last one |
-| 9 | Week-level copy / paste / regenerate | NOT STARTED | — | his biggest stated time cost |
-| 10 | Bulk edit + apply-to scope | NOT STARTED | — | programSwapScope exists; scope is narrower than the spec |
-| 11 | Smart duplication (exact / progressed / custom) | NOT STARTED | — | depends on 9 |
-| 12 | Locking + selective regeneration | NOT STARTED | — | no locking concept exists today |
+| 9 | Week-level copy / paste / regenerate | SHIPPED v226 | v226 | copy + paste exact + paste progressed; per-week regenerate already existed |
+| 10 | Bulk edit + apply-to scope | PARTIAL v227 | v227 | every scope now previews what it will touch and skips locked work; still no multi-select bulk edit |
+| 11 | Smart duplication (exact / progressed / custom) | PARTIAL v226 | v226 | exact and progressed ship; custom (pick which fields carry) not built |
+| 12 | Locking + selective regeneration | SHIPPED v227 | v227 | lock an exercise, phase, workout or week; regeneration, rotation, sweeps and paste all respect it |
 | 13 | Dynamic recalculation | NOT STARTED | — | depends on 1 |
 | 14 | Comprehensive validation | PARTIAL | — | session.audit exists but is rendered NOWHERE; no duration estimate |
-| 15 | Adaptable templates | NOT STARTED | — | no template concept today |
-| 16 | Trainer-efficient interface | NOT STARTED | — | |
-| 17 | Preserve history | AT RISK | — | no tombstones; planned/completed boundary unverified |
+| 15 | Adaptable templates | PARTIAL v228 | v228 | a preset may declare its own mode and lock movement patterns; owner layer added; three defects fixed |
+| 16 | Trainer-efficient interface | PARTIAL v227 | v227 | scope preview + week toolbar; the validation readout of 14 is still unrendered |
+| 17 | Preserve history | PARTIAL v226 | v226 | a trained week is now read-only to copy/paste and the scope filter is fixed; still no tombstones |
 | 18 | Five test scenarios | NOT STARTED | — | postpartum · cousin's split · beginner · advanced-limited · editing sequence |
 | 19 | Centralised, incremental, explained | ONGOING | — | the spec is in the repo; deep dive ran 2026-12-11 |
 
@@ -33,6 +33,186 @@ States: NOT STARTED · IN PROGRESS · SHIPPED vNNN · DEFERRED (with the reason 
   and it is far cheaper to build. Treated as a first-class path, not a fallback.
 
 ## Shipped so far against this spec
+
+### v229 - a programme is any length from one to nine weeks (his call 2026-12-11)
+
+**What he said:** "the week count should be variable. anywhere from 1 to 9 i think."
+
+**What was actually wrong, and it was worse than a select with too few options.**
+The length select offered 3/4/6/8/12 and was **DISABLED** in starter and return mode, with the
+value forced to "3". The generator did not even read it in those modes:
+`weeks: (programMode === "starter" || programMode === "return") ? 3 : Number(...)`.
+
+So both phase tables were written for exactly three weeks: `if (week === 1)`, `if (week === 2)`,
+and then **everything else** returned the completion week carrying a transition review. Had the
+select simply been opened, a nine-week starter would have fired the "Starter program transition"
+review **seven times**, and a one-week block would have opened on a completion week it had not
+earned. Opening the select without fixing the tables would have shipped that.
+
+**The fix.** Both tables now take the block's own length, so the block knows its shape:
+week 1 learns or measures, the **last** week completes, and the weeks between repeat the middle.
+`weeks` defaults to 3 and the `week === 1` test comes before the last-week test, so the three-week
+case is unchanged to the byte and a one-week block is a learning week rather than a completion.
+`programWeeksMin`/`programWeeksMax` live in `PROGRAMMING_POLICY` - the frozen seam - rather than as
+a literal scattered through four files, and `programWeeksInRange` clamps every entry point.
+
+**Things that had to follow, none of which the select change implies:**
+- A saved programme's length is now restored in **every** mode. Only progressive did, because
+  starter and return could not be anything but three; a saved six-week starter would have reopened
+  at three.
+- A length the coach picks himself survives a mode switch (`programWeeksModeTouched`). Without it,
+  picking six and then switching starter -> return silently reset it.
+- Choosing a different client starts the length decision fresh, as it already did for the mode.
+- The three mode notes claimed "three weeks" as a fact. They now read the length that is set, in
+  words, with the middle span named ("Weeks 2 to 8 ...").
+- A **one-week** note must not promise a transition review the engine does not schedule there.
+  I got that wrong twice while writing it, so it is asserted at every length now.
+- A preset's own length is clamped to the same bounds, and its preview select offers the same range.
+
+**Still his call, and deliberately not invented:** in a starter or return block past about four
+weeks, the middle weeks hold the same effort target. The three-rung ramp was designed for three
+weeks. Whether a long block's middle should climb, or deload every fourth week the way progressive
+does, is programming, not plumbing.
+
+Tests: `js/engine/program-length.test.js`, 233 assertions - every length 1 to 9 in all three modes,
+the review count, the directive text, the clamp, the note copy, and the six sites that pinned it.
+Three stale greps repointed (`training-locations`, `calibration-optional`, `program-presets`).
+Suite 69 passing / 0 failing, six branch guards ok.
+
+### v228 — presets: the owner layer, pattern locking, and three defects (section 15)
+
+**His four answers on 2026-12-11.** Publishing becomes owner-only and a third preset layer is his.
+A preset may lock a movement pattern. The first two presets are the starter and the returner. And
+the three defects in the template path get fixed now rather than after the keystone.
+
+**A correction to what I told him first.** I said the programme never records which preset made it.
+That was wrong: `multiweek-programs.js` already renders "Adapted from <title>". What is actually
+wrong is worse — it said that **even when the preset's day structure had been silently discarded**.
+
+**The three defects.**
+1. **The coaching note was decoration.** Every template carries a `progression` paragraph of real
+   coaching intent. It was shown once in the preview modal (`coaching-support.js:748`), carried onto
+   `loadedProgramTemplate`, and never read by the generator. It now reaches `setup.templateProgression`
+   and is rendered with the programme.
+2. **A day-count mismatch discarded the whole split in silence.** `templateSplit` demanded
+   `sessions.length === setup.days`, and applying a template also caps days to the client's tier —
+   so a 4-day preset for a 3-day client hit that path **every time**, fell back to a generic split,
+   and still printed "Adapted from Balanced Muscle Build". Now `programTemplateFit` uses as many of
+   the preset's days as the client has, says which were dropped, and when the preset is *shorter*
+   than the programme it refuses and says so instead of pretending.
+3. **A returner preset was impossible.** `coaching-support.js:772` guessed the mode from the week
+   count — three weeks meant starter, anything else progressive, with no path to "return". A
+   template may now declare `programMode`; the guess is only the fallback for older ones.
+
+**The owner layer.** There were two layers and the distinction was invisible. The built-in catalogue
+is in code: identical at every branch, changeable only by shipping. A trainer-saved template syncs as
+a `sync_record` stamped with one `organization_id` (`cloud-sync.js:1558`), so it exists at **one**
+branch and is invisible at the others. `OWNER_PRESETS` is the third: his, present at every branch,
+not editable in the UI — the same mechanism as the built-in catalogue with different authorship,
+which is the honest way to get "one set everywhere" without a new Supabase table. Every card and the
+loaded-template note now name the layer: *Built in · every branch* / *Yours · every branch* /
+*Saved here · this branch only*. `publishLocalProgram` is gated on `isFit4LifeOwner()`; existing
+branch templates are untouched.
+
+**Pattern locking.** A preset names **patterns, never exercises** — the engine still picks the
+specific lift for this client's equipment and limitations, then `applyTemplatePatternLocks` pins it
+using v227's lock, so accessory rotation and regeneration work around it. Applied to the base
+session, so one call carries into every week through `progressSession`'s deep copy. Warm-up,
+mobility, primer and cool-down blocks are skipped. `PROGRAM_LOCKABLE_PATTERNS` is the 13 real
+library patterns, verified against `exercise-library.js`, minus `mobility`.
+
+**The two presets**, both 3 weeks × 3 days × 60 min, both locking squat / hinge / horizontal press /
+horizontal pull: *Starter at the rec center* (mode starter, three full-body days) and *Returning
+after time off* (mode return — the preset that could not exist before).
+
+Tests: `js/engine/program-presets.test.js`, 55 assertions. One stale grep in
+`calibration-optional.test.js` pinned the exact line the mode fix rewrote; replaced with the guard
+assertion plus a new one for the declared-mode capability. Suite 68 passing / 0 failing, six guards ok.
+
+### v227 — stage 2, locking and the scope preview (sections 10, 12, 16)
+
+**Locks.** Lock an exercise, a phase, a whole workout or a whole week. A lock means *automation
+leaves this alone*: regeneration, accessory rotation, and any edit swept across other weeks. It is
+deliberately **not** a write-protect against his own click — making him unlock and relock to touch
+his own work is exactly the friction the spec is trying to remove, so a direct Edit still works and
+only the sweeps are held back.
+
+Two flags, both on the thing itself so nothing can fall out of step with the programme it describes:
+`locked` on a day, `locked` on an exercise. A phase lock is the flag set on each of its exercises,
+so there is no third enforcement point to keep in step. The predicates read upward — a locked
+workout locks its phases and exercises — and live in `session-engine.js` with the other primitives,
+because `multiweek-programs.js` calls them and should not reach into the app layer.
+
+Enforced in five places, each asserted:
+- `programWeekIndexesForScope` gained the day index, so **one function** now enforces the day lock
+  for all six scoped sweeps (prescription, swap, add, structure, superset, rework).
+- `programExerciseTargets` skips a locked exercise in another week, never the one he clicked.
+- `rotateProgramAccessories` leaves a locked lift where it is.
+- `regenerateProgramSessionByAreas` preserves a locked exercise, and **a lock outranks a removal
+  filter** — a broad "remove legs" is not a decision about one specific locked lift. The toast names
+  what it kept. A hard safety issue still outranks both.
+- `pasteProgramWeek` leaves a locked workout in the target week alone and says which.
+
+Locking does **not** push the programme back to draft: nothing the client sees moves, so there is
+nothing to re-approve.
+
+**The scope preview.** He picks "every matching workout in this program", clicks, and the only way
+to learn what happened is to go and look. Every one of the five scope selects now carries a live
+line: *"Changes 3 workouts: Week 1, Week 2, Week 4 · Week 3 locked, left alone"*. It is computed by
+calling the **real** target functions, not a second copy of their rules, so the preview cannot drift
+from what the apply actually does. Three reasons a week in range is not touched are reported
+separately: locked, already trained, or the exercise is not in it.
+The `.scope-impact-note` class already existed in the stylesheet and was used by nothing.
+
+**A third defect found while testing, and fixed.** `programBlockExercisesHtml` rendered
+`block.groups` and nothing else. Any exercise a group did not cover **disappeared from the card** —
+present in the data, invisible to the coach and to the client. The generator's groups do cover
+everything, but nothing guaranteed it, and an imported or hand-edited block had no such guarantee
+at all. Anything uncovered is now rendered as a straight set.
+
+Tests: `js/engine/program-locks.test.js`, 50 assertions. `program-weeks.test.js` grew to 60,
+including render-path assertions — a `ReferenceError` in one of those HTML builders takes the whole
+programme view down and only a browser would have caught it.
+Suite 67 passing / 0 failing. All six branch guards ok.
+
+### v226 — stage 1, week copy and paste (sections 9, 11, 17)
+His workflow from section 9: build week 1, get it right, carry it forward. Three actions on a
+new week toolbar above the day rail — **Copy Week N**, **Paste exact**, **Paste with progression**.
+
+- **Exact** leaves every number as he left it.
+- **With progression** lays the target week's own phase on top of the week he copied, so a week 1
+  he spent twenty minutes editing becomes a correct week 2 in one click.
+- The base sessions a programme was generated from are **not stored anywhere** — `bases` is a local
+  inside `generateProgram` and is thrown away. So a progressed paste cannot re-run
+  `progressSession(base, week2Phase)`. It applies the **difference between the two phases** instead.
+  `adjustSetCount` and `shiftEffort` are both additive, so source + (target − source) lands on the
+  same numbers a generated week 2 would have had, and unlike a rebuild it carries his edits.
+  Proven by assertion, not by argument: week 1 + delta equals base + phase 2, for sets and effort.
+- A week the client has **started or finished is read-only** (section 17). The refusal names the week.
+- A day he renamed in the target week keeps its name.
+- A paste from a deload week says so: `progressSession` had already dropped that week's finisher,
+  plyo and power blocks, and nothing can recover them from what is left.
+
+**Two defects had to be fixed first, both of which were hurting every programme already built:**
+1. `progressSession` overwrote every exercise's prescription with its block's
+   (`ex.rx = {...block.rx}`), so a per-exercise edit was silently undone the moment any progression
+   ran. Now the block's rx and each exercise's own rx go through one transform, `progressRx`. An
+   exercise still inheriting the block keeps inheriting; one he set by hand is progressed on its
+   own numbers.
+2. `progressSession` rebuilt every block as straight sets
+   (`block.groups = block.items.map(...)`), which **threw away the supersets the builder pairs at
+   `session-engine.js:819`** — on every week of every programme, not just on a paste. Replaced with
+   `preserveBlockGroups`, which keeps the pairings, drops members no longer in the block, demotes a
+   half-empty superset to a straight set, and emits in item order.
+
+`finalizeGeneratedSession` is deliberately NOT run on a paste: `applySavedExerciseProgramming`
+inside it reapplies the profile's stored prescriptions and substitutions, which would undo the very
+edits being copied. Only `enrichSessionMetadata` runs.
+
+Tests: `js/engine/program-weeks.test.js`, 52 assertions, all behavioural — the real engine source is
+loaded and run. Suite 66 passing / 0 failing. All six branch guards ok.
+One pre-existing test in `phase-progression.test.js` was a grep for a single line of source that the
+refactor renamed while the behaviour was intact; replaced with three assertions that run the function.
 
 ### v225 — stage 0, defects found by the deep dive and verified by running the engine
 - **Performance goal crashed the build.** `intakePrimaryGoal` offers "Performance"; `GOALS` calls

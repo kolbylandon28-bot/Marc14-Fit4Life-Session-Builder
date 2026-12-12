@@ -60,7 +60,16 @@ const PROGRAMMING_POLICY = Object.freeze({
   formalReviewWeeks: 4,
   accessoryRotationWeeks: 2,
   stableCompoundWeeks: 4,
+  /* His call 2026-12-11: a programme is any length from one week to nine, in every mode. Starter
+     and return used to be pinned at three and the length select was disabled for them. */
+  programWeeksMin: 1,
+  programWeeksMax: 9,
 });
+function programWeeksInRange(value, fallback) {
+  const want = Math.round(Number(value));
+  if (!Number.isFinite(want) || want < 1) return Number(fallback) || PROGRAMMING_POLICY.programWeeksMin;
+  return Math.max(PROGRAMMING_POLICY.programWeeksMin, Math.min(PROGRAMMING_POLICY.programWeeksMax, want));
+}
 const EXERCISE_PREFERENCE_VALUES = ["favorite","like","neutral","dislike","unfamiliar","discomfort","unavailable"];
 const PREFERENCE_SCORE = { favorite:8, like:4, neutral:0, dislike:-5, unfamiliar:-3, discomfort:-100, unavailable:-100 };
 function exerciseId(exercise) { return String(exercise && exercise.name || "movement").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/(^-|-$)/g,""); }
@@ -504,6 +513,88 @@ function withEffortText(rx) {
   if (bounded) out.rir = bounded;
   out.rpe = effortText(out);
   return out;
+}
+
+/* Two prescriptions are the same when the numbers a coach reads are the same. Key order and
+   absent-vs-null differ freely across the paths that build an rx, so a stringify of the whole
+   object cannot answer this. */
+/* The movement patterns a preset is allowed to hold in place. Every pattern the library actually
+   uses except "mobility", which is warm-up and cool-down work: locking a leg swing is noise, and it
+   would inflate the lock count the toolbar shows. Verified against exercise-library.js - these are
+   the 13 real values, not a guessed vocabulary. */
+const PROGRAM_LOCKABLE_PATTERNS = ["squat","hinge","lunge","h_push","v_push","h_pull","v_pull","carry","core","rotation","conditioning","plyo","olympic"];
+/* A preset names patterns, never exercises. The engine still picks the specific lift for this
+   client's equipment and limitations - then the pattern is pinned, so regeneration and accessory
+   rotation cannot swap it out from under the block that is teaching it. Warm-up, mobility and
+   primer blocks are left alone. */
+function applyTemplatePatternLocks(session,patterns) {
+  const want = (patterns || []).filter((key) => PROGRAM_LOCKABLE_PATTERNS.includes(key));
+  if (!session || !want.length) return 0;
+  let locked = 0;
+  (session.blocks || []).forEach((block) => {
+    if (["warmup","mobility","primer","cooldown"].includes(block.key)) return;
+    (block.items || []).forEach((exercise) => {
+      if (!exercise || !want.includes(exercise.pattern)) return;
+      exercise.locked = true;
+      exercise.lockedBy = "template";
+      locked += 1;
+    });
+  });
+  session.templatePatternLocks = { patterns:[...want], locked };
+  return locked;
+}
+/* ---------- locks (spec section 12) ---------- */
+/* A lock means AUTOMATION leaves this alone: regeneration, accessory rotation and any edit swept
+   across other weeks. It is not a write-protect against the coach's own click - clicking Edit on a
+   row is a deliberate act, and making him unlock and relock to touch his own work is exactly the
+   friction the spec is trying to remove.
+   Two flags, both on the thing itself so nothing can fall out of step with the program: `locked`
+   on a day, and `locked` on an exercise. A phase lock is just the flag set on each of its
+   exercises, which needs no third enforcement point. */
+function programDayIsLocked(day) { return Boolean(day && day.locked); }
+function programExerciseIsLocked(day,exercise) { return Boolean(programDayIsLocked(day) || exercise && exercise.locked); }
+function programBlockIsLocked(day,block) {
+  const items = block && block.items || [];
+  return Boolean(programDayIsLocked(day) || items.length && items.every((exercise) => exercise && exercise.locked));
+}
+function programWeekIsLocked(week) {
+  const days = week && week.days || [];
+  return Boolean(days.length && days.every((day) => programDayIsLocked(day)));
+}
+function programLockedCount(program) {
+  let days = 0, exercises = 0;
+  (program && program.weeks || []).forEach((week) => (week.days || []).forEach((day) => {
+    if (programDayIsLocked(day)) { days += 1; return; }
+    (day.session && day.session.blocks || []).forEach((block) => (block.items || []).forEach((exercise) => { if (exercise && exercise.locked) exercises += 1; }));
+  }));
+  return { days, exercises };
+}
+function sameRx(a, b) {
+  if (!a || !b) return a === b;
+  return ["sets","reps","rest","rir","rpe","tempo","note"].every((key) =>
+    JSON.stringify(a[key] == null ? null : a[key]) === JSON.stringify(b[key] == null ? null : b[key]));
+}
+/* Keep the pairings a block already carries. Only exercises still in block.items survive, a
+   superset that loses a partner drops to a straight set, and groups come out in items order so
+   the card reads the way the coach sees it. A block with no groups yet gets one straight set per
+   exercise, which is what the inline line in progressSession used to produce - the difference is
+   that this one no longer throws away the supersets the builder pairs at :819. */
+function preserveBlockGroups(block) {
+  if (!block) return block;
+  const items = block.items || [], byName = new Map(items.map((item) => [item.name, item]));
+  const groups = (block.groups || [])
+    .map((group) => ({ ...group, items: (group.items || []).map((ref) => ref && byName.get(ref.name)).filter(Boolean) }))
+    .filter((group) => group.items.length);
+  const emitted = new Set(), out = [];
+  items.forEach((item) => {
+    if (emitted.has(item.name)) return;
+    const group = groups.find((candidate) => candidate.items.some((member) => member.name === item.name));
+    if (!group) { emitted.add(item.name); out.push({ type: "straight", items: [item] }); return; }
+    group.items.forEach((member) => emitted.add(member.name));
+    out.push(group.items.length > 1 ? group : { type: "straight", items: group.items });
+  });
+  block.groups = out;
+  return block;
 }
 
 /* RX_TABLE is keyed 1|2|3. A profile starts life as experience:"" and two editors read a

@@ -358,7 +358,7 @@ function saveSupersetEditor() {
   markSessionDraft(context.session,"Superset pairing changed by coach");
   if (context.renderMode === "program" && currentProgram) {
     const scope = byId("supersetProgramScope").value || "single", reason = byId("supersetProgramReason").value.trim(); let changed = 1;
-    programWeekIndexesForScope(context.weekIndex,scope).filter((weekIndex) => weekIndex !== context.weekIndex).forEach((weekIndex) => {
+    programWeekIndexesForScope(context.weekIndex,scope,context.dayIndex).filter((weekIndex) => weekIndex !== context.weekIndex).forEach((weekIndex) => {
       const day = currentProgram.weeks[weekIndex] && currentProgram.weeks[weekIndex].days[context.dayIndex], blocks = day && day.session && day.session.blocks || [], destination = blocks.find((block) => block.key === targetKey), origin = blocks.find((block) => block.key === sourceKey), first = destination && destination.items.find((exercise) => exercise.name === firstName), second = origin && origin.items.find((exercise) => exercise.name === secondName);
       if (!destination || !origin || !first || !second || first === second) return;
       if (origin !== destination) { origin.items.splice(origin.items.indexOf(second),1); rebuildBlockGroups(origin,null,[secondName]); destination.items.splice(destination.items.indexOf(first) + 1,0,second); }
@@ -382,7 +382,7 @@ function clearProgramSupersetsFromEditor() {
   const context = supersetEditorContext; if (!context || context.renderMode !== "program" || !currentProgram) return false;
   const scope = byId("supersetProgramScope").value || "single", reason = byId("supersetProgramReason").value.trim(); if (!reason) { showToast("Add a coach reason before clearing a program pairing"); return false; }
   let changed = 0;
-  programWeekIndexesForScope(context.weekIndex,scope).forEach((weekIndex) => {
+  programWeekIndexesForScope(context.weekIndex,scope,context.dayIndex).forEach((weekIndex) => {
     const day = currentProgram.weeks[weekIndex] && currentProgram.weeks[weekIndex].days[context.dayIndex], blocks = day && day.session && day.session.blocks || [], block = blocks.find((item) => item.key === context.block.key); if (!block || !blockGroupPairs(block).length) return;
     block.groups = (block.items || []).map((item) => ({type:"straight",items:[item]})); markSessionDraft(day.session,"Superset pairing cleared by coach"); changed += 1;
   });
@@ -566,14 +566,83 @@ function restoreCalibrationResponsibility(exercise,responsibility) {
   Object.entries(responsibility).forEach(([key,value]) => { if (value != null) exercise[key] = Array.isArray(value) ? [...value] : value; });
   return exercise;
 }
-function programWeekIndexesForScope(startWeek,scope) {
+/* The lock predicates are pure, so they live in session-engine.js with the other primitives -
+   multiweek-programs.js calls them and must not have to reach into the app layer for them. The
+   scope funnels below stay here, next to the editors that use them. */
+function programWeekIndexesForScope(startWeek,scope,dayIndex) {
   if (!currentProgram || !Array.isArray(currentProgram.weeks)) return [];
-  if (scope === "single") return [Number(startWeek)];
+  const origin = Number(startWeek);
+  /* The week the coach is looking at is never filtered out. A locked workout in another week is. */
+  const open = (index) => {
+    if (index === origin || dayIndex == null) return true;
+    const week = currentProgram.weeks[index];
+    return !programDayIsLocked(week && week.days && week.days[Number(dayIndex)]);
+  };
+  if (scope === "single") return [origin];
   /* "Future generated workouts too" was identical to "entire program": the filter returned true
      for every index whenever scope was "future", so it reached back and rewrote weeks the client
      had already done. Future means after this one. */
-  return currentProgram.weeks.map((_,index) => index).filter((index) =>
-    scope === "all" ? true : scope === "future" ? index > Number(startWeek) : index >= Number(startWeek));
+  return currentProgram.weeks.map((_,index) => index).filter((index) => open(index) &&
+    (scope === "all" ? true : scope === "future" ? index > origin : index >= origin));
+}
+/* ---------- what a scope will actually do (spec sections 10 and 16) ---------- */
+/* He picks "every matching workout in this program" and clicks, and the only way to find out what
+   happened is to go and look. This answers the question before he commits: how many workouts, which
+   weeks, and which were skipped and why. */
+const PROGRAM_SCOPE_CONTEXTS = {
+  prescriptionScope: () => [typeof prescriptionEditContext !== "undefined" && prescriptionEditContext, "exercise"],
+  programSwapScope: () => [typeof activeSwap !== "undefined" && activeSwap, "exercise"],
+  programStructureScope: () => [typeof programStructureEditorContext !== "undefined" && programStructureEditorContext, "day"],
+  supersetProgramScope: () => [typeof supersetEditorContext !== "undefined" && supersetEditorContext, "day"],
+  programReworkScope: () => [typeof programDayReworkState !== "undefined" && programDayReworkState, "day"],
+};
+function programScopeImpact(context,scope,kind) {
+  if (!currentProgram || !Array.isArray(currentProgram.weeks) || !context) return null;
+  const origin = Number(context.weekIndex), dayIndex = Number(context.dayIndex);
+  if (!Number.isFinite(origin) || !Number.isFinite(dayIndex)) return null;
+  const inRange = currentProgram.weeks.map((_,index) => index).filter((index) =>
+    scope === "single" ? index === origin
+    : scope === "all" ? true
+    : scope === "future" ? index > origin
+    : index >= origin);
+  /* The real target functions decide this, not a second copy of their rules, so the preview cannot
+     drift from what the apply actually does. */
+  const reached = new Set(kind === "exercise"
+    ? programExerciseTargets(context,scope).map((target) => target.weekIndex)
+    : programWeekIndexesForScope(origin,scope,dayIndex));
+  const name = (index) => "Week " + currentProgram.weeks[index].number;
+  const lockedAt = (index) => {
+    const day = currentProgram.weeks[index].days[dayIndex];
+    if (programDayIsLocked(day)) return true;
+    if (kind !== "exercise") return false;
+    const original = context.block && context.block.items && context.block.items[Number.isInteger(Number(context.ei)) && Number(context.ei) >= 0 ? Number(context.ei) : Number(context.exerciseIndex)];
+    const match = original && (day && day.session && day.session.blocks || []).flatMap((block) => block.items || []).find((exercise) => exercise && exercise.name === original.name);
+    return Boolean(match && match.locked);
+  };
+  const touched = inRange.filter((index) => reached.has(index));
+  const locked = inRange.filter((index) => !reached.has(index) && lockedAt(index));
+  const missing = inRange.filter((index) => !reached.has(index) && !lockedAt(index));
+  return { count:touched.length, touched:touched.map(name), locked:locked.map(name), missing:missing.map(name) };
+}
+function programScopeImpactText(context,scope,kind) {
+  const impact = programScopeImpact(context,scope,kind);
+  if (!impact) return "";
+  const parts = [impact.count
+    ? "Changes " + impact.count + " workout" + (impact.count === 1 ? "" : "s") + ": " + impact.touched.join(", ")
+    : "Changes nothing \u2014 nothing in that scope can be edited"];
+  if (impact.locked.length) parts.push(impact.locked.join(", ") + " locked, left alone");
+  if (impact.missing.length) parts.push(kind === "exercise" ? "not in " + impact.missing.join(", ") : impact.missing.join(", ") + " skipped");
+  return parts.join(" \u00b7 ");
+}
+function paintProgramScopeImpact(selectId) {
+  const select = byId(selectId), note = byId(selectId + "Impact");
+  if (!select || !note) return false;
+  const resolve = PROGRAM_SCOPE_CONTEXTS[selectId];
+  const [context,kind] = resolve ? resolve() : [null,"day"];
+  const text = context ? programScopeImpactText(context,select.value || "single",kind) : "";
+  note.textContent = text;
+  note.style.display = text ? "block" : "none";
+  return true;
 }
 function programExerciseTargets(context,scope) {
   if (!currentProgram || !context) return [];
@@ -583,7 +652,7 @@ function programExerciseTargets(context,scope) {
   const contextExerciseIndex = Number.isInteger(Number(context.ei)) && Number(context.ei) >= 0 ? Number(context.ei) : Number(context.exerciseIndex);
   const original = context.block && context.block.items && context.block.items[contextExerciseIndex], originalName = original && original.name;
   const results = [];
-  programWeekIndexesForScope(context.weekIndex,scope).forEach((weekIndex) => {
+  programWeekIndexesForScope(context.weekIndex,scope,context.dayIndex).forEach((weekIndex) => {
     const day = currentProgram.weeks[weekIndex] && currentProgram.weeks[weekIndex].days[context.dayIndex], blocks = day && day.session && day.session.blocks || [];
     const preferred = blocks[context.blockIndex]; let block = preferred, exerciseIndex = -1;
     if (weekIndex === Number(context.weekIndex) && preferred && preferred.items && preferred.items[contextExerciseIndex]) exerciseIndex = contextExerciseIndex;
@@ -591,7 +660,10 @@ function programExerciseTargets(context,scope) {
       const candidates = [preferred,...blocks.filter((candidate,index) => index !== Number(context.blockIndex) && context.block && candidate && (candidate.key === context.block.key || candidate.title === context.block.title))].filter(Boolean);
       for (const candidate of candidates) { const index = (candidate.items || []).findIndex((exercise) => exercise && exercise.name === originalName); if (index >= 0) { block = candidate; exerciseIndex = index; break; } }
     }
-    if (day && block && exerciseIndex >= 0 && block.items[exerciseIndex]) results.push({weekIndex,day,session:day.session,block,exerciseIndex,exercise:block.items[exerciseIndex]});
+    if (!day || !block || exerciseIndex < 0 || !block.items[exerciseIndex]) return;
+    /* A locked exercise in another week is left alone. The one he clicked is always included. */
+    if (weekIndex !== Number(context.weekIndex) && programExerciseIsLocked(day,block.items[exerciseIndex])) return;
+    results.push({weekIndex,day,session:day.session,block,exerciseIndex,exercise:block.items[exerciseIndex]});
   });
   return results;
 }

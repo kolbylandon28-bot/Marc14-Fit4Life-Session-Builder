@@ -872,6 +872,18 @@ details.audit-area[open]>summary{border-bottom:1px solid var(--line)}
   .focused-program-week-tab{flex:0 0 auto;min-height:48px;scroll-snap-align:start;border:1px solid var(--line);border-radius:var(--r);background:var(--slate-0);color:var(--text-faint);padding:9px 12px;text-align:left;cursor:pointer}
   .focused-program-week-tab b,.focused-program-week-tab span{display:block}.focused-program-week-tab b{font-size:11px;color:var(--text)}.focused-program-week-tab span{margin-top:3px;font:600 8px var(--mono);text-transform:uppercase}
   .focused-program-week-tab.on{border-color:var(--blue);background:var(--blue-glow);box-shadow:inset 3px 0 0 var(--blue-bright)}
+  /* Locks (spec section 12). A locked thing reads as settled, not as an error - amber, not red. */
+  .program-ex.locked{border-color:color-mix(in srgb,#e4c85b 36%,transparent);background:color-mix(in srgb,#e4c85b 5%,transparent)}
+  .program-ex-lock{display:inline-block;margin-top:3px;font:700 7px var(--mono);letter-spacing:.09em;text-transform:uppercase;color:#e4c85b}
+  .focused-program-phase.locked>.focused-program-phase-head{box-shadow:inset 3px 0 0 #e4c85b;padding-left:9px}
+  .focused-program-detail.locked{box-shadow:inset 0 2px 0 #e4c85b}
+  .focused-program-day-state.locked{color:#e4c85b}
+  .program-week-tools .small-btn.on,.program-ex-actions .tiny-btn.on,.program-superset-tools .small-btn.on{border-color:#e4c85b;background:color-mix(in srgb,#e4c85b 13%,transparent);color:#e4c85b}
+  .program-week-tools{display:grid;gap:7px;border:1px solid var(--line);border-radius:var(--r);background:var(--slate-0);padding:10px 12px}
+  .program-week-tools.locked{border-color:color-mix(in srgb,var(--danger) 38%,transparent);background:color-mix(in srgb,var(--danger) 7%,transparent)}
+  .program-week-tools-label{font:700 8px var(--mono);letter-spacing:.11em;text-transform:uppercase;color:var(--blue-bright)}
+  .program-week-tools-note{font-size:10px;line-height:1.45;color:var(--text-faint)}
+  .program-week-tools .tool-actions{flex-wrap:wrap}
   .focused-program-shell{display:grid;grid-template-columns:minmax(190px,250px) minmax(0,1fr);gap:14px;align-items:start}
   .focused-program-day-rail{position:sticky;top:86px;display:grid;gap:7px;border:1px solid var(--line);border-radius:var(--r);background:rgba(12,13,17,.9);padding:11px}
   .focused-program-day-rail>p{padding:3px 4px 5px;font:700 8px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--text-faint)}

@@ -101,26 +101,63 @@ function syncProgramDaysToTier(profile) {
 let programModeChosen = false;
 function chooseProgramMode() { programModeChosen = true; syncProgramMode(); /* the entry buttons follow the dropdown, so they have to repaint with it */ paintProgramEntryButtons(); }
 
+/* A length the coach picks himself must survive a mode switch. Without this, choosing six weeks
+   and then switching from starter to return silently reset it to three. */
+let programWeeksModeTouched = false;
+function setProgramWeeksChosen() { programWeeksModeTouched = true; return syncProgramMode(true); }
+function programWeeksWord(value, capital) {
+  const n = programWeeksInRange(value, 3);
+  const words = ["one","two","three","four","five","six","seven","eight","nine"];
+  const word = (words[n - 1] || String(n)) + (n === 1 ? " week" : " weeks");
+  return capital ? word.charAt(0).toUpperCase() + word.slice(1) : word;
+}
+function programWeeksMiddleCopy(value, what) {
+  const n = programWeeksInRange(value, 3);
+  if (n <= 2) return "";
+  return n === 3 ? "Week 2 " + what + "." : "Weeks 2 to " + (n - 1) + " " + what + ".";
+}
+/* A one-week block has no last week distinct from its first, and so no transition review - saying
+   otherwise would promise a review the engine does not schedule. Joining the sentences through
+   programWeeksNote also keeps an empty middle from leaving a double space. */
+function programWeeksLastCopy(value, what) {
+  return programWeeksInRange(value, 3) <= 1 ? "" : "The last week " + what + ".";
+}
+function programWeeksNote(title, parts) {
+  return "<b>" + title + "</b>" + parts.filter(Boolean).join(" ");
+}
 function syncProgramMode(preserveDays) {
   const mode = byId("programMode") && byId("programMode").value || "starter", weeks = byId("programWeeks"), days = byId("programDays"), note = byId("programModeNote");
   if (!weeks) return mode;
+  /* The length select used to be pinned to 3 and DISABLED in both of these modes. His call
+     2026-12-11: any length from one to nine, in every mode. Three is still the suggestion, so a
+     mode switch lands there, but it is now a default rather than a cage. */
   if (mode === "starter") {
-    weeks.value = "3"; weeks.disabled = true;
+    weeks.disabled = false; if (!programWeeksModeTouched) weeks.value = "3";
     if (!preserveDays && days) {
       // The tier cap may not include 2, in which case forcing it blanks the select and
       // setup.days becomes 0 further down.
       const hasTwo = days.querySelector('option[value="2"]');
       days.value = hasTwo ? "2" : (days.options.length ? days.options[days.options.length - 1].value : "1");
     }
-    if (note) note.innerHTML = "<b>Starter rhythm · recommended for new clients</b>Two recognizable workouts repeat for three weeks. Week 1 learns the plan, Week 2 repeats it with a small progression, and Week 3 builds confidence without swapping the exercise menu. A client review follows Week 1.";
+    if (note) note.innerHTML = programWeeksNote("Starter rhythm \u00b7 recommended for new clients", [
+      "Two recognizable workouts repeat for " + programWeeksWord(weeks.value) + ".",
+      "Week 1 learns the plan and carries a client review.",
+      programWeeksMiddleCopy(weeks.value,"repeat it with a small progression, never swapping the exercise menu"),
+      programWeeksLastCopy(weeks.value,"builds confidence and carries a transition review"),
+    ]);
   } else if (mode === "return") {
-    /* Three weeks like the starter, but his days stay his own - a returning lifter who
+    /* Three weeks suggested like the starter, but his days stay his own - a returning lifter who
        trained five days is not put on two. */
-    weeks.value = "3"; weeks.disabled = true;
-    if (note) note.innerHTML = "<b>Return rhythm \u00b7 trained before, been away</b>Three weeks to re-establish loads, not to learn the movements. Week 1 measures where the strength actually is, Week 2 adds only where every rep was clean, Week 3 makes it repeatable. A review follows Week 1 and again before a progressive block.";
+    weeks.disabled = false; if (!programWeeksModeTouched) weeks.value = "3";
+    if (note) note.innerHTML = programWeeksNote("Return rhythm \u00b7 trained before, been away", [
+      programWeeksWord(weeks.value,true) + " to re-establish loads, not to learn the movements.",
+      "Week 1 measures where the strength actually is and carries a review.",
+      programWeeksMiddleCopy(weeks.value,"add load only where every rep was clean"),
+      programWeeksLastCopy(weeks.value,"makes it repeatable, with a review before any progressive block"),
+    ]);
   } else {
-    weeks.disabled = false; if (weeks.value === "3") weeks.value = "8";
-    if (note) note.innerHTML = "<b>Ongoing progressive program</b>Primary compounds remain consistent through four-week phases, accessories can rotate every two weeks, and every fourth week includes a formal coach review and fatigue reduction.";
+    weeks.disabled = false; if (!programWeeksModeTouched && weeks.value === "3") weeks.value = "8";
+    if (note) note.innerHTML = "<b>Ongoing progressive program</b>" + programWeeksWord(weeks.value,true) + ". Primary compounds remain consistent through four-week phases, accessories can rotate every two weeks, and every fourth week includes a formal coach review and fatigue reduction.";
   }
   /* the entry buttons follow the type, so they settle before anyone sees them */
   paintProgramEntryButtons();
@@ -129,7 +166,7 @@ function syncProgramMode(preserveDays) {
 function loadProgramProfile() {
   const profile = loadProfiles().find((p) => p.id === byId("programProfile").value);
   if (!profile) return;
-  programModeChosen = false;
+  programModeChosen = false; programWeeksModeTouched = false;
   const existingProgram = savedProgramFor(profile), mode = existingProgram && existingProgram.setup && existingProgram.setup.programMode || (Number(profile.experience) === 1 ? "starter" : "progressive");
   byId("programClient").value = profile.name; byId("programGoal").value = profile.goals[0] || "general";
   byId("programSecondaryGoal").value = profile.goals[1] || ""; byId("programExp").value = profile.experience;
@@ -147,7 +184,12 @@ function loadProgramProfile() {
   if (appliedDays < requestedDays) {
     showToast("Their saved programme was " + requestedDays + " days; their current plan covers " + appliedDays + ".");
   }
-  if (mode === "progressive") byId("programWeeks").value = String(existingProgram && existingProgram.setup && existingProgram.setup.weeks || 8);
+  /* A saved programme's length is this client's actual programme, so it is restored in EVERY mode
+     and marked as chosen - otherwise the mode sync would reset a six-week starter to three. Only
+     progressive restored it before, because starter and return could not be anything but three. */
+  const savedWeeks = existingProgram && existingProgram.setup && Number(existingProgram.setup.weeks);
+  if (savedWeeks) { byId("programWeeks").value = String(programWeeksInRange(savedWeeks,3)); programWeeksModeTouched = true; }
+  else if (mode === "progressive") byId("programWeeks").value = "8";
   syncProgramMode(true);
   programFilters.injuries = [...(profile.injuries || [])]; programFilters.zones = [...(profile.zones || [])];
   paintProgramFilters();
@@ -213,7 +255,16 @@ function programPhase(week) {
   if (slot === 2) return { name: "Overload", setDelta: 1, rirShift: -1, rpe: "RPE 8–9", directive: "Peak the cycle: add one working set where shown, but stop before technique breaks." };
   return { name: "Deload", reviewTitle:"Formal Review + Deload", setDelta: -2, rirShift: 2, rpe: "RPE 5–6", directive: "Reduce load 10–15%, review the full four-week block with the coach, and decide whether to continue, deload again, change emphasis, or rebuild.", deload: true, reviewRequired:true };
 }
-function starterProgramPhase(week) {
+/* These two were shaped for exactly three weeks: week 1, week 2, and "anything else" - which
+   meant the completion week with its transition review. At any other length that broke. A nine-week
+   starter fired the "Starter program transition" review seven times, and a one-week block opened on
+   the completion week it had not earned.
+   Now the block knows its own length: the first week learns, the LAST week completes, and the weeks
+   between repeat the middle. `weeks` defaults to 3, so the three-week case is unchanged to the
+   byte, and the week === 1 test comes before the last-week test so a one-week block is a learning
+   week rather than a completion. */
+function starterProgramPhase(week, weeks) {
+  const total = Math.max(1, Number(weeks) || 3);
   if (week === 1) return {
     name:"Learn the rhythm",
     setDelta:-1,
@@ -224,7 +275,7 @@ function starterProgramPhase(week) {
     reviewTitle:"Week 1 client review",
     reviewPrompt:"Ask about workout difficulty, exercise clarity, session length, soreness, pain, confidence, and schedule fit before Week 2.",
   };
-  if (week === 2) return {
+  if (week < total) return {
     name:"Repeat with confidence",
     setDelta:0,
     rirTarget:[3,3], reserve:true, note:"",
@@ -244,7 +295,8 @@ function starterProgramPhase(week) {
 /* Starter teaches a rhythm to someone who has never had one. Return is the opposite problem:
    he knows every movement and has lost the loads, so the caution goes on WEIGHT, not technique.
    Teaching him the exercise order would insult him and he would ignore the whole plan. */
-function returnProgramPhase(week) {
+function returnProgramPhase(week, weeks) {
+  const total = Math.max(1, Number(weeks) || 3);
   if (week === 1) return {
     name:"Find today's numbers",
     setDelta:-1,
@@ -255,7 +307,7 @@ function returnProgramPhase(week) {
     reviewTitle:"Week 1 return review",
     reviewPrompt:"Ask what felt rusty rather than hard, where the old niggles spoke up, how the loads compared to memory, and whether the week fit the schedule.",
   };
-  if (week === 2) return {
+  if (week < total) return {
     name:"Rebuild",
     setDelta:0,
     rirTarget:[2,3], reserve:true, note:"",
@@ -281,41 +333,62 @@ function adjustSetCount(value, delta) {
      - a continuous aerobic piece - is not inflated to two. */
   return String(Math.max(Math.min(n, 2), n + delta));
 }
+/* One prescription, one transform. The block's own rx and each exercise's rx go through this,
+   so a prescription the coach set by hand is progressed on its own terms instead of being
+   replaced by the block's. */
+function progressRx(rx, phase, context) {
+  if (!rx) return rx;
+  const out = { ...rx };
+  if (context.adjustable) out.sets = adjustSetCount(out.sets, phase.setDelta);
+  if (context.cardioBlock) {
+    if (context.cardioArchitecture === "aerobic") {
+      out.sets = "1";
+      const duration = parseInt(out.reps, 10);
+      if (Number.isFinite(duration)) out.reps = Math.max(10, Math.round(duration * (phase.deload ? .7 : phase.setDelta > 0 ? 1.12 : 1))) + " min continuous";
+    } else out.sets = adjustSetCount(out.sets, phase.setDelta);
+    /* These four states were written as display strings, and nulling the number to
+       protect them threw away the only value anything downstream can read. Same
+       four intensities, as numbers. */
+    const cardioEffort = phase.deload ? { rir:[5,7], note:"intentionally easy" }
+      : context.cardioArchitecture === "intervals" ? { rir:[1,2], note:"preserve output" }
+      : context.cardioArchitecture === "tempo" ? { rir:[2,3], note:"controlled hard" }
+      : { rir:[4,6], note:"conversational" };
+    return Object.assign(out, withEffortText({ ...out, ...cardioEffort, reserve:false }));
+  }
+  /* mixed and recovery routes manage their own conditioning dose. Nothing to shift. */
+  if (context.routeManagedCardio) return out;
+  /* Shift, do not overwrite. The old line assigned one phase string to every
+     block, so an Overload week prescribed the warm-up at RPE 8-9 alongside the
+     top set. Shifting keeps each block's own distance from failure. */
+  /* An explicit rirTarget wins over a delta. The Starter and Return phases carry one
+     because their weeks are absolute positions, not nudges off an unknown base. */
+  return Object.assign(out, Array.isArray(phase.rirTarget)
+    ? setEffortTarget(out, phase.rirTarget, phase.note)
+    : shiftEffort(out, phase.rirShift));
+}
 function progressSession(base, phase) {
   const session = JSON.parse(JSON.stringify(base));
   const route = resolvedTrainingRoute(session.spec || {}), cardioArchitecture = session.optionArchitecture && session.optionArchitecture.id;
   session.blocks = session.blocks.filter((b) => !phase.deload || !["finisher", "plyo", "power"].includes(b.key));
   session.blocks.forEach((block) => {
     const routeManagedCardio = block.key === "conditioning" && ["cardio","mixed","recovery"].includes(route);
-    const adjustable = !["warmup", "mobility", "primer"].includes(block.key) && !routeManagedCardio;
-    if (adjustable) block.rx.sets = adjustSetCount(block.rx.sets, phase.setDelta);
-    if (route === "cardio" && block.key === "conditioning") {
-      if (cardioArchitecture === "aerobic") {
-        block.rx.sets = "1";
-        const duration = parseInt(block.rx.reps,10);
-        if (Number.isFinite(duration)) block.rx.reps = Math.max(10,Math.round(duration * (phase.deload ? .7 : phase.setDelta > 0 ? 1.12 : 1))) + " min continuous";
-      } else block.rx.sets = adjustSetCount(block.rx.sets,phase.setDelta);
-      /* These four states were written as display strings, and nulling the number to
-         protect them threw away the only value anything downstream can read. Same
-         four intensities, as numbers. */
-      const cardioEffort = phase.deload ? { rir:[5,7], note:"intentionally easy" }
-        : cardioArchitecture === "intervals" ? { rir:[1,2], note:"preserve output" }
-        : cardioArchitecture === "tempo" ? { rir:[2,3], note:"controlled hard" }
-        : { rir:[4,6], note:"conversational" };
-      Object.assign(block.rx, withEffortText({ ...block.rx, ...cardioEffort, reserve:false }));
-    } else if (!routeManagedCardio) {
-      /* Shift, do not overwrite. The old line assigned one phase string to every
-         block, so an Overload week prescribed the warm-up at RPE 8-9 alongside the
-         top set. Shifting keeps each block's own distance from failure. */
-      /* An explicit rirTarget wins over a delta. The Starter and Return phases carry one
-         because their weeks are absolute positions, not nudges off an unknown base. */
-      Object.assign(block.rx, Array.isArray(phase.rirTarget)
-        ? setEffortTarget(block.rx, phase.rirTarget, phase.note)
-        : shiftEffort(block.rx, phase.rirShift));
-    }
+    const context = {
+      routeManagedCardio, cardioArchitecture,
+      cardioBlock: route === "cardio" && block.key === "conditioning",
+      adjustable: !["warmup", "mobility", "primer"].includes(block.key) && !routeManagedCardio,
+    };
+    const inherited = { ...(block.rx || {}) };
+    block.rx = progressRx(block.rx, phase, context);
     if (phase.deload && block.items.length > 2) block.items = block.items.slice(0, Math.max(2, block.items.length - 1));
-    block.items.forEach((ex) => { ex.rx = { ...block.rx }; });
-    block.groups = block.items.map((ex) => ({ type: "straight", items: [ex] }));
+    /* An exercise still carrying the block's prescription keeps inheriting it. One the coach set
+       by hand gets the same progression applied to its own numbers - the old line overwrote it
+       with the block's, so a progressed week silently undid every per-exercise edit. */
+    block.items.forEach((ex) => {
+      ex.rx = !ex.rx || sameRx(ex.rx, inherited) ? { ...block.rx } : progressRx(ex.rx, phase, context);
+    });
+    /* The old line rebuilt every block as straight sets, which threw away the supersets the
+       builder pairs in session-engine.js and every pairing the coach made by hand. */
+    preserveBlockGroups(block);
   });
   session.prescription.sets = adjustSetCount(session.prescription.sets, phase.setDelta);
   Object.assign(session.prescription, Array.isArray(phase.rirTarget)
@@ -329,6 +402,8 @@ function rotateProgramAccessories(session,week,seed) {
   session.blocks.forEach((block,bi) => {
     if (!rotatable.has(block.key)) return;
     block.items.forEach((exercise,ei) => {
+      /* Section 12: a lift the coach locked stays put, even through a rotation round. */
+      if (exercise && exercise.locked) return;
       const pool = eligible(session.spec,session.spec.age).filter((candidate) => candidate.name !== exercise.name && !used.has(candidate.name) && candidate.pattern === exercise.pattern && (block.key === "finisher" ? candidate.finisher === true : candidate.finisher !== true));
       if (!pool.length) return;
       const ranked = biasSort(pool,session.spec.muscles || [],makeRng(seed + rotationRound * 1009 + bi * 97 + ei * 17),experienceKey(session.spec),emphasisOf(block.items)), chosen = ranked[0];
@@ -338,8 +413,9 @@ function rotateProgramAccessories(session,week,seed) {
   enrichSessionMetadata(session); session.accessoryRotation = { cadenceWeeks:PROGRAMMING_POLICY.accessoryRotationWeeks, round:rotationRound, note:"Accessories rotated while primary compound benchmarks remained stable." }; return session;
 }
 function programPhaseForSetup(setup, week) {
-  const phase = setup.programMode === "starter" ? starterProgramPhase(week)
-    : setup.programMode === "return" ? returnProgramPhase(week)
+  const total = programWeeksInRange(setup.weeks, 3);
+  const phase = setup.programMode === "starter" ? starterProgramPhase(week, total)
+    : setup.programMode === "return" ? returnProgramPhase(week, total)
     : programPhase(week), route = resolvedTrainingRoute(setup);
   const starter = setup.programMode === "starter";
   if (route === "cardio") {
@@ -515,7 +591,7 @@ function attachMajorLiftCalibration(days,setup,planId,limit) {
 }
 function programSetupSnapshot(selectedProfile) {
   const cardioModes = normalizeCardioPreferences(programCardioModes), programMode = syncProgramMode(true);
-  const setup = {client:byId("programClient").value.trim() || selectedProfile && selectedProfile.name || "Client",goal:byId("programGoal").value,secondaryGoal:byId("programSecondaryGoal").value,experience:Number(byId("programExp").value) || 1,age:Math.max(18,Math.min(90,Math.round(numberFrom("programAge",30)))),days:Number(byId("programDays").value),weeks:programMode === "starter" ? 3 : Number(byId("programWeeks").value),programMode,starter:programMode === "starter",minutes:Number(byId("programMinutes").value),focus:byId("programFocus").value,trainingStyle:byId("programStyle").value || "auto",cardioMode:cardioModes[0],cardioModes,injuries:[...programFilters.injuries],zones:programZonesForBuild(selectedProfile),profileId:selectedProfile && selectedProfile.id || "",trainingPhase:selectedProfile && selectedProfile.trainingPhase || "general",phaseStartedAt:selectedProfile && selectedProfile.phaseStartedAt || "",availableDays:selectedProfile && selectedProfile.availableDays || Number(byId("programDays").value),sport:selectedProfile && selectedProfile.sport || "",sportSchedule:selectedProfile && selectedProfile.sportSchedule || "",competitionDate:selectedProfile && selectedProfile.competitionDate || "",exercisePreferences:{...(selectedProfile && selectedProfile.exercisePreferences || {})},exercisePrescriptions:{...(selectedProfile && selectedProfile.exercisePrescriptions || {})},exerciseSubstitutions:{...(selectedProfile && selectedProfile.exerciseSubstitutions || {})},limitationAssessments:{...(selectedProfile && selectedProfile.limitationAssessments || {})},phaseCompoundAnchors:{...(selectedProfile && selectedProfile.phaseCompoundAnchors || {})},readinessTrend:readinessTrendContext(selectedProfile),baselineContext:selectedProfile ? baselineGeneratorContext(selectedProfile) : null,templateId:loadedProgramTemplate && loadedProgramTemplate.id || "",templateTitle:loadedProgramTemplate && loadedProgramTemplate.title || ""};
+  const setup = {client:byId("programClient").value.trim() || selectedProfile && selectedProfile.name || "Client",goal:byId("programGoal").value,secondaryGoal:byId("programSecondaryGoal").value,experience:Number(byId("programExp").value) || 1,age:Math.max(18,Math.min(90,Math.round(numberFrom("programAge",30)))),days:Number(byId("programDays").value),weeks:programMode === "starter" ? 3 : Number(byId("programWeeks").value),programMode,starter:programMode === "starter",minutes:Number(byId("programMinutes").value),focus:byId("programFocus").value,trainingStyle:byId("programStyle").value || "auto",cardioMode:cardioModes[0],cardioModes,injuries:[...programFilters.injuries],zones:programZonesForBuild(selectedProfile),profileId:selectedProfile && selectedProfile.id || "",trainingPhase:selectedProfile && selectedProfile.trainingPhase || "general",phaseStartedAt:selectedProfile && selectedProfile.phaseStartedAt || "",availableDays:selectedProfile && selectedProfile.availableDays || Number(byId("programDays").value),sport:selectedProfile && selectedProfile.sport || "",sportSchedule:selectedProfile && selectedProfile.sportSchedule || "",competitionDate:selectedProfile && selectedProfile.competitionDate || "",exercisePreferences:{...(selectedProfile && selectedProfile.exercisePreferences || {})},exercisePrescriptions:{...(selectedProfile && selectedProfile.exercisePrescriptions || {})},exerciseSubstitutions:{...(selectedProfile && selectedProfile.exerciseSubstitutions || {})},limitationAssessments:{...(selectedProfile && selectedProfile.limitationAssessments || {})},phaseCompoundAnchors:{...(selectedProfile && selectedProfile.phaseCompoundAnchors || {})},readinessTrend:readinessTrendContext(selectedProfile),baselineContext:selectedProfile ? baselineGeneratorContext(selectedProfile) : null,templateId:loadedProgramTemplate && loadedProgramTemplate.id || "",templateProgression:loadedProgramTemplate && loadedProgramTemplate.progression || "",templateLockPatterns:loadedProgramTemplate && Array.isArray(loadedProgramTemplate.lockPatterns) ? [...loadedProgramTemplate.lockPatterns] : [],templateTitle:loadedProgramTemplate && loadedProgramTemplate.title || ""};
   setup.goals = [setup.goal,setup.secondaryGoal].filter((goal,index,list) => goal && list.indexOf(goal) === index).slice(0,2); return setup;
 }
 function applyProgramDayDefaults(program,profile) {
@@ -632,6 +708,30 @@ function programZonesForBuild(profile) {
   return programFilters.zones.length ? [...programFilters.zones] : [];
 }
 
+/* Pulled out of generateProgram so it can be asserted without a DOM.
+   The old inline test demanded an EXACT match on the day count and silently fell back to a generic
+   split when it did not get one - while the programme header still read "Adapted from <template>".
+   Applying a template also caps days to the client's tier, so a 4-day preset for a 3-day client hit
+   that path every time and nothing said so. */
+function programTemplateFit(sessions,days) {
+  if (!Array.isArray(sessions) || !sessions.length) return null;
+  const want = Number(days) || 0;
+  if (sessions.length >= want && want > 0) return {
+    used:want, of:sessions.length, applied:true,
+    note:sessions.length === want ? "" : "Used the first " + want + " of this template's " + sessions.length + " days - this client's plan covers " + want + ".",
+  };
+  return {
+    used:0, of:sessions.length, applied:false,
+    note:"This template only describes " + sessions.length + " day" + (sessions.length === 1 ? "" : "s") + " and the programme is " + want + ". Its structure was not used; the split came from the goal and route instead.",
+  };
+}
+function programTemplateSplit(sessions,days) {
+  return (sessions || []).slice(0,Number(days) || 0).map((session,index) => ({
+    name:String(session.name || "Day " + (index + 1)).replace(/^Day\s+\d+\s*[\u00b7:\u2013-]\s*/i,""),
+    muscles:Array.isArray(session.muscles) ? [...session.muscles] : [],
+    optionIndex:Number.isFinite(Number(session.optionIndex)) ? Number(session.optionIndex) : index % 3,
+  }));
+}
 function generateProgram() {
   const selectedProfile = loadProfiles().find((profile) => profile.id === byId("programProfile").value);
   if (!selectedProfile) { showToast("Select a saved client profile before building a tailored program"); return null; }
@@ -653,7 +753,7 @@ function generateProgram() {
     experience: Number(byId("programExp").value) || 1,
     age: Math.max(18, Math.min(90, Math.round(numberFrom("programAge", 30)))),
     days: Number(byId("programDays").value),
-    weeks: (programMode === "starter" || programMode === "return") ? 3 : Number(byId("programWeeks").value),
+    weeks: programWeeksInRange(byId("programWeeks").value, 3),
     programMode,
     starter:programMode === "starter",
     returning:programMode === "return",
@@ -665,33 +765,57 @@ function generateProgram() {
     baselineContext:baselineGeneratorContext(selectedProfile), templateId:loadedProgramTemplate && loadedProgramTemplate.id || "", templateTitle:loadedProgramTemplate && loadedProgramTemplate.title || "",
   };
   setup.goals = [setup.goal, setup.secondaryGoal].filter((g, i, arr) => g && arr.indexOf(g) === i).slice(0, 2);
-  const templateSplit = loadedProgramTemplate && Array.isArray(loadedProgramTemplate.sessions) && loadedProgramTemplate.sessions.length === setup.days
-    ? loadedProgramTemplate.sessions.map((session,index) => ({ name:String(session.name || "Day " + (index + 1)).replace(/^Day\s+\d+\s*[·:–-]\s*/i,""),muscles:Array.isArray(session.muscles) ? [...session.muscles] : [],optionIndex:Number.isFinite(Number(session.optionIndex)) ? Number(session.optionIndex) : index % 3 }))
-    : null;
+  /* This used to demand an exact match on the day count and silently fall back to a generic split
+     when it did not get one - while the programme header still read "Adapted from <template>".
+     Applying a template also caps days to the client's tier, so a 4-day preset for a 3-day client
+     hit that path every time. Now it uses as many of the preset's days as the client has, and
+     records what it actually did so nothing has to claim more than it delivered. */
+  const templateSessions = loadedProgramTemplate && Array.isArray(loadedProgramTemplate.sessions) ? loadedProgramTemplate.sessions : null;
+  const templateFit = programTemplateFit(templateSessions,setup.days);
+  const templateSplit = templateFit && templateFit.applied ? programTemplateSplit(templateSessions,setup.days) : null;
+  setup.templateFit = templateFit;
   const split = templateSplit || routeProgramSplit(setup);
   const seed = Math.floor(Date.now() / 1000) % 100000;
   const bases = split.map((day, i) => ({
     name: day.name,
     session: buildBlendedSession({ client: setup.client, profileId:setup.profileId, goal: setup.goal, goals: setup.goals, trainingStyle:setup.trainingStyle, cardioMode:setup.cardioMode, cardioModes:setup.cardioModes, optionIndex:day.optionIndex, experience: setup.experience, age: setup.age, minutes: setup.minutes, muscles: day.muscles, injuries: setup.injuries, zones: setup.zones, trainingPhase:setup.trainingPhase, phaseStartedAt:setup.phaseStartedAt, availableDays:setup.availableDays, sport:setup.sport, sportSchedule:setup.sportSchedule, competitionDate:setup.competitionDate, exercisePreferences:setup.exercisePreferences, exercisePrescriptions:setup.exercisePrescriptions, exerciseSubstitutions:setup.exerciseSubstitutions, limitationAssessments:setup.limitationAssessments, phaseCompoundAnchors:setup.phaseCompoundAnchors, readinessTrend:setup.readinessTrend, baselineContext:setup.baselineContext }, seed + i * 37),
   }));
+  /* On the base, not per week: progressSession deep-copies, so one call pins the pattern in every
+     week of the programme. */
+  let patternLocks = 0;
+  bases.forEach((day) => { patternLocks += applyTemplatePatternLocks(day.session,setup.templateLockPatterns); });
   const weeks = Array.from({ length: setup.weeks }, (_, i) => {
     const number = i + 1, phase = programPhaseForSetup(setup,number);
     return { number, phase, reviewRequired:!!phase.reviewRequired, reviewType:phase.reviewType || "", days: bases.map((day,di) => { const progressed = progressSession(day.session,phase); if (number === 1) applyReadinessTrendToSession(progressed); applyCompoundAnchorContinuity(progressed); if (!setup.starter && !setup.returning) rotateProgramAccessories(progressed,number,seed + di * 37); finalizeGeneratedSession(progressed); return { name:day.name,session:progressed }; }) };
   });
   currentProgram = applyProgramDayDefaults({ setup, weeks, starter:setup.starter, starterReviewWeek:(setup.starter || setup.returning) ? 1 : null, createdAt: new Date().toISOString(), lifecycle:"draft", versionNumber:1, versions:[], approval:{ status:"draft", required:true } },selectedProfile);
+  programWeekClipboard = null;
   renderProgram();
+  if (setup.templateFit && setup.templateFit.note) showToast(setup.templateFit.note);
+  if (patternLocks) showToast(setup.templateTitle + " locked " + patternLocks + " lift" + (patternLocks === 1 ? "" : "s") + " per week \u2014 regeneration will work around them");
   byId("programPrintBtn").disabled = false;
   byId("programApproveBtn").disabled = false; byId("programSaveBtn").disabled = true; byId("programSaveOnlyBtn").disabled = true;
   return currentProgram;
 }
 function programBlockExercisesHtml(block,weekIndex,dayIndex,blockIndex) {
-  const groups = block.groups && block.groups.length ? block.groups : (block.items || []).map((exercise) => ({type:"straight",items:[exercise]}));
+  /* This used to render block.groups and nothing else, so any exercise a group did not cover
+     disappeared from the card without a word - present in the data, invisible to the coach and
+     to the client. The generator's groups do cover everything, but nothing guaranteed it, and an
+     imported or hand-edited block had no such guarantee at all. Anything uncovered is now shown
+     as a straight set. */
+  const authored = block.groups && block.groups.length ? block.groups : [];
+  const covered = new Set(authored.flatMap((group) => (group.items || []).map((exercise) => exercise && exercise.name)));
+  const groups = [...authored,...(block.items || []).filter((exercise) => exercise && !covered.has(exercise.name)).map((exercise) => ({type:"straight",items:[exercise]}))];
   return groups.map((group) => {
     const rows = (group.items || []).map((exercise,index) => {
       const directIndex = block.items.indexOf(exercise), exerciseIndex = directIndex >= 0 ? directIndex : block.items.findIndex((item) => item && exercise && item.name === exercise.name);
       const calibration = Array.isArray(exercise.baselineDomains) && exercise.baselineDomains.length ? '<small class="baseline-domain-label">Calibration · ' + escapeHtml(exercise.baselineDomains.map((domain) => BASELINE_DOMAIN_LABELS[domain] || domain).join(' + ')) + '</small>' : '';
       const rx = exercise.rx || block.rx || {}, rest = rx.rest ? '<span class="program-ex-rest">Rest ' + escapeHtml(rx.rest) + '</span>' : '';
-      return '<div class="program-ex"><div class="program-ex-copy"><strong>' + (group.type === "superset" ? '<b style="color:var(--blue-bright)">A' + (index + 1) + '</b> · ' : '') + escapeHtml(exercise.name) + '</strong>' + calibration + '</div><div class="program-ex-rx"><b>' + escapeHtml(rx.sets || '—') + ' × ' + escapeHtml(rx.reps || 'Coach set') + '</b>' + rest + '<span class="program-ex-actions"><button class="tiny-btn" type="button" onclick="openProgramPrescriptionEditor(' + weekIndex + ',' + dayIndex + ',' + blockIndex + ',' + exerciseIndex + ')">Edit</button><button class="tiny-btn" type="button" onclick="openProgramExerciseSwap(' + weekIndex + ',' + dayIndex + ',' + blockIndex + ',' + exerciseIndex + ')">Replace</button></span></div></div>';
+      const exDay = currentProgram && currentProgram.weeks[weekIndex] && currentProgram.weeks[weekIndex].days[dayIndex];
+      const exLocked = programExerciseIsLocked(exDay,exercise), wholeDayLocked = programDayIsLocked(exDay);
+      const lockChip = exLocked ? '<span class="program-ex-lock">Locked</span>' : '';
+      const lockBtn = wholeDayLocked ? '' : '<button class="tiny-btn' + (exLocked ? ' on' : '') + '" type="button" onclick="toggleProgramExerciseLock(' + weekIndex + ',' + dayIndex + ',' + blockIndex + ',' + exerciseIndex + ')">' + (exLocked ? 'Unlock' : 'Lock') + '</button>';
+      return '<div class="program-ex' + (exLocked ? ' locked' : '') + '"><div class="program-ex-copy"><strong>' + (group.type === "superset" ? '<b style="color:var(--blue-bright)">A' + (index + 1) + '</b> · ' : '') + escapeHtml(exercise.name) + '</strong>' + lockChip + calibration + '</div><div class="program-ex-rx"><b>' + escapeHtml(rx.sets || '—') + ' × ' + escapeHtml(rx.reps || 'Coach set') + '</b>' + rest + '<span class="program-ex-actions"><button class="tiny-btn" type="button" onclick="openProgramPrescriptionEditor(' + weekIndex + ',' + dayIndex + ',' + blockIndex + ',' + exerciseIndex + ')">Edit</button><button class="tiny-btn" type="button" onclick="openProgramExerciseSwap(' + weekIndex + ',' + dayIndex + ',' + blockIndex + ',' + exerciseIndex + ')">Replace</button>' + lockBtn + '</span></div></div>';
     }).join("");
     return group.type === "superset" && group.items.length === 2 ? '<div class="program-superset-pair"><div class="program-superset-pair-label">Superset available · A1 + A2</div>' + rows + '</div>' : rows;
   }).join("");
@@ -710,7 +834,11 @@ function programBlockPurpose(block) {
 }
 function programBlockHtml(block,weekIndex,dayIndex,blockIndex) {
   const hasSuperset = (block.groups || []).some((group) => group.type === "superset");
-  return '<section class="focused-program-phase"><div class="focused-program-phase-head"><div class="focused-program-phase-title"><span class="focused-program-phase-index">' + (blockIndex + 1) + '</span><div><div class="program-block-label">Phase ' + (blockIndex + 1) + '</div><h4>' + escapeHtml(block.title) + '</h4><p>' + escapeHtml(programBlockPurpose(block)) + '</p></div></div><div class="program-superset-tools"><span>Phase controls</span><div class="tool-actions"><button class="small-btn" onclick="openProgramStructureEditor(' + weekIndex + ',' + dayIndex + ',' + blockIndex + ')">Edit phase</button><button class="small-btn" onclick="openProgramExerciseAdd(' + weekIndex + ',' + dayIndex + ',' + blockIndex + ')">Add exercise</button><button class="small-btn" onclick="openProgramSupersetEditor(' + weekIndex + ',' + dayIndex + ',' + blockIndex + ')">' + (hasSuperset ? 'Edit / clear' : 'Create') + ' superset</button></div></div></div><div class="focused-program-exercises">' + programBlockExercisesHtml(block,weekIndex,dayIndex,blockIndex) + '</div></section>';
+  const blockDay = currentProgram && currentProgram.weeks[weekIndex] && currentProgram.weeks[weekIndex].days[dayIndex];
+  const blockLocked = programBlockIsLocked(blockDay,block);
+  const phaseLock = programDayIsLocked(blockDay) ? ''
+    : '<button class="small-btn' + (blockLocked ? ' on' : '') + '" onclick="toggleProgramBlockLock(' + weekIndex + ',' + dayIndex + ',' + blockIndex + ')">' + (blockLocked ? 'Unlock phase' : 'Lock phase') + '</button>';
+  return '<section class="focused-program-phase' + (blockLocked ? ' locked' : '') + '"><div class="focused-program-phase-head"><div class="focused-program-phase-title"><span class="focused-program-phase-index">' + (blockIndex + 1) + '</span><div><div class="program-block-label">Phase ' + (blockIndex + 1) + '</div><h4>' + escapeHtml(block.title) + '</h4><p>' + escapeHtml(programBlockPurpose(block)) + '</p></div></div><div class="program-superset-tools"><span>Phase controls</span><div class="tool-actions"><button class="small-btn" onclick="openProgramStructureEditor(' + weekIndex + ',' + dayIndex + ',' + blockIndex + ')">Edit phase</button><button class="small-btn" onclick="openProgramExerciseAdd(' + weekIndex + ',' + dayIndex + ',' + blockIndex + ')">Add exercise</button><button class="small-btn" onclick="openProgramSupersetEditor(' + weekIndex + ',' + dayIndex + ',' + blockIndex + ')">' + (hasSuperset ? 'Edit / clear' : 'Create') + ' superset</button>' + phaseLock + '</div></div></div><div class="focused-program-exercises">' + programBlockExercisesHtml(block,weekIndex,dayIndex,blockIndex) + '</div></section>';
 }
 function openProgramPrescriptionEditor(weekIndex,dayIndex,blockIndex,exerciseIndex) {
   if (!currentProgram || !currentProgram.weeks[weekIndex] || !currentProgram.weeks[weekIndex].days[dayIndex]) return false;
@@ -721,6 +849,7 @@ function openProgramPrescriptionEditor(weekIndex,dayIndex,blockIndex,exerciseInd
     byId("prescriptionScope").disabled = false;
     byId("prescriptionScope").value = currentProgram.starter || currentProgram.setup && currentProgram.setup.programMode === "starter" ? "all" : "single";
     byId("programPrescriptionStructureActions").hidden = false;
+    paintProgramScopeImpact("prescriptionScope");
   }
   return opened;
 }
@@ -737,6 +866,7 @@ function openProgramExerciseSwap(weekIndex,dayIndex,blockIndex,exerciseIndex) {
   byId("programSwapCalibration").value = "transfer";
   byId("programSwapOverride").value = "none";
   byId("swapShuffleBtn").style.display = "none";
+  paintProgramScopeImpact("programSwapScope");
   byId("exerciseSwapCopy").textContent = "Choose a replacement for " + exercise.name + ". You can change only this workout or carry the exercise through the same program day while each week keeps its own sets, reps, tempo, and rest.";
   return true;
 }
@@ -746,6 +876,7 @@ function openProgramExerciseAdd(weekIndex,dayIndex,blockIndex) {
   const opened = openExerciseAdd(session,block,null,""); if (!opened || !activeSwap) return false;
   Object.assign(activeSwap,{renderMode:"program",weekIndex,dayIndex,blockIndex,ei:-1,exerciseIndex:-1});
   byId("programSwapFields").style.display = "grid"; byId("programSwapScope").value = "single"; byId("programSwapReason").value = ""; byId("programSwapCalibration").value = "remove"; byId("programSwapOverride").value = "none";
+  paintProgramScopeImpact("programSwapScope");
   return true;
 }
 let programStructureEditorContext = null;
@@ -755,6 +886,7 @@ function openProgramStructureEditor(weekIndex,dayIndex,blockIndex) {
   programStructureEditorContext = {weekIndex:Number(weekIndex),dayIndex:Number(dayIndex),blockIndex:blockIndex == null ? null : Number(blockIndex),type:block ? "phase" : "day"};
   byId("programStructureEditorTitle").textContent = block ? "Edit " + block.title : "Edit " + day.name;
   byId("programStructureEditorCopy").textContent = block ? "Rename this phase or clarify its purpose. Choose exactly how far the edit should carry." : "Rename this workout day or change the client-facing session purpose.";
+  paintProgramScopeImpact("programStructureScope");
   byId("programStructureTitle").value = block ? block.title || "" : day.name || "";
   byId("programStructurePurpose").value = block ? block.purpose || programBlockPurpose(block) : day.purpose || day.session && day.session.purpose || "";
   byId("programStructureScope").value = "single"; byId("programStructureReason").value = ""; byId("programPhaseStructureActions").hidden = !block; byId("programStructureEditorModal").classList.add("open"); return true;
@@ -766,9 +898,9 @@ function saveProgramStructureEditor() {
   if (!title || !purpose) { showToast("Add both a title and a clear client-facing purpose"); return false; }
   if (!reason) { showToast("Document why this workout structure is changing"); return false; }
   let changed = 0;
-  programWeekIndexesForScope(context.weekIndex,scope).forEach((weekIndex) => {
+  programWeekIndexesForScope(context.weekIndex,scope,context.dayIndex).forEach((weekIndex) => {
     const day = currentProgram.weeks[weekIndex] && currentProgram.weeks[weekIndex].days[context.dayIndex]; if (!day) return;
-    if (context.type === "day") { day.name = title; day.purpose = purpose; if (day.session) { day.session.purpose = purpose; markSessionDraft(day.session,"Workout details edited by coach"); } changed += 1; return; }
+    if (context.type === "day") { day.name = title; day.renamedByCoach = true; day.purpose = purpose; if (day.session) { day.session.purpose = purpose; markSessionDraft(day.session,"Workout details edited by coach"); } changed += 1; return; }
     const origin = currentProgram.weeks[context.weekIndex].days[context.dayIndex].session.blocks[context.blockIndex], candidates = day.session && day.session.blocks || [];
     const block = candidates[context.blockIndex] || candidates.find((candidate) => candidate.key === origin.key || candidate.title === origin.title); if (!block) return;
     block.title = title; block.purpose = purpose; markSessionDraft(day.session,"Workout phase edited by coach"); changed += 1;
@@ -792,7 +924,7 @@ function applyProgramPhaseStructureAction(action) {
   const containsCalibration = (source.items || []).some((exercise) => calibrationResponsibility(exercise));
   if (action === "remove" && containsCalibration && !window.confirm("This phase contains required calibration evidence. Removing it will keep tailored programming locked until that responsibility is reassigned. Continue?")) return false;
   let changed = 0;
-  programWeekIndexesForScope(context.weekIndex,scope).forEach((weekIndex) => {
+  programWeekIndexesForScope(context.weekIndex,scope,context.dayIndex).forEach((weekIndex) => {
     const day = currentProgram.weeks[weekIndex] && currentProgram.weeks[weekIndex].days[context.dayIndex], blocks = day && day.session && day.session.blocks; if (!blocks) return;
     const from = weekIndex === context.weekIndex && blocks[context.blockIndex] ? context.blockIndex : blocks.findIndex((block) => block.key === source.key || block.title === source.title); if (from < 0) return;
     const to = action === "up" ? from - 1 : from + 1;
@@ -866,6 +998,9 @@ function openProgramDayRework(weekIndex,dayIndex) {
   byId("programDayReworkCopy").textContent = "Keep the parts you like, remove an unwanted body area from the entire workout, and replace it with another focus without changing the rest of the program.";
   byId("programReworkScope").value = currentProgram.starter ? "all" : "single";
   byId("programReworkPrimary").value = "keep";
+  /* Section 12: say up front that a locked workout will not be regenerated. */
+  if (programDayIsLocked(day)) showToast(day.name + " is locked \u2014 unlock it to regenerate this workout");
+  paintProgramScopeImpact("programReworkScope");
   paintProgramDayRework(); byId("programDayReworkModal").classList.add("open"); return true;
 }
 function closeProgramDayRework() { const modal = byId("programDayReworkModal"); if (modal) modal.classList.remove("open"); }
@@ -907,7 +1042,10 @@ function regenerateProgramSessionByAreas(oldSession,phase,state,seed) {
   const oldByKey = new Map((oldSession.blocks || []).map((block) => [block.key,block]));
   session.blocks.forEach((block) => {
     const oldBlock = oldByKey.get(block.key), desiredCount = Math.max(1,(oldBlock && oldBlock.items || block.items || []).length);
-    const preserved = (oldBlock && oldBlock.items || []).filter((exercise) => (exercise.baselineRequired || programReworkMatchesAny(exercise,state.keep) || keepPrimary && block.key === "strength") && !programReworkMatchesAny(exercise,state.exclude) && !hardExerciseSafetyIssues(exercise,spec).length).map((exercise) => JSON.parse(JSON.stringify(exercise)));
+    /* A locked exercise survives a regeneration, and the lock outranks a removal filter: the coach
+       said keep this one, and a broad "remove legs" is not a decision about that specific lift. The
+       caller reports the conflict so it is never silent. A hard safety issue still wins over both. */
+    const preserved = (oldBlock && oldBlock.items || []).filter((exercise) => (exercise.locked || exercise.baselineRequired || programReworkMatchesAny(exercise,state.keep) || keepPrimary && block.key === "strength") && (exercise.locked || !programReworkMatchesAny(exercise,state.exclude)) && !hardExerciseSafetyIssues(exercise,spec).length).map((exercise) => JSON.parse(JSON.stringify(exercise)));
     const fresh = (block.items || []).filter((exercise) => !programReworkMatchesAny(exercise,state.exclude));
     const combined = [], seen = new Set();
     [...preserved,...fresh].forEach((exercise) => { if (!seen.has(exercise.name)) { seen.add(exercise.name); combined.push(exercise); } });
@@ -960,18 +1098,27 @@ function applyProgramDayRework() {
   if (!state.exclude.length && !state.add.length) { showToast("Choose an area to remove or add before regenerating"); return false; }
   const scope = byId("programReworkScope").value, startWeek = state.weekIndex;
   const weekIndexes = scope === "single" ? [startWeek] : currentProgram.weeks.map((_,index) => index).filter((index) => scope === "all" || index >= startWeek);
-  let changed = 0, firstError = "", seed = Math.floor(Date.now() / 1000) % 100000;
+  let changed = 0, firstError = "", skippedLocked = [], seed = Math.floor(Date.now() / 1000) % 100000;
   weekIndexes.forEach((weekIndex) => {
     const week = currentProgram.weeks[weekIndex], day = week && week.days[state.dayIndex]; if (!day || !day.session) return;
+    /* Section 12. A locked workout is skipped rather than refused, so a sweep across weeks still
+       does its job everywhere the coach left open. */
+    if (programDayIsLocked(day)) { skippedLocked.push("Week " + week.number); return; }
     const result = regenerateProgramSessionByAreas(day.session,week.phase,state,seed + state.dayIndex * 997);
     if (result.error) { firstError = firstError || result.error; return; }
     day.session = result.session; day.name = programReworkDayName(result.session,state,day.name); changed += 1;
   });
-  if (!changed) { showToast(firstError || "No workout could be regenerated with those filters"); return false; }
+  if (!changed) { showToast(firstError || (skippedLocked.length ? "Every workout in that scope is locked \u2014 unlock one to regenerate it" : "No workout could be regenerated with those filters")); return false; }
+  const lockedKept = currentProgram.weeks[startWeek] && currentProgram.weeks[startWeek].days[state.dayIndex];
+  const lockedAgainstRemoval = ((lockedKept && lockedKept.session && lockedKept.session.blocks || []).flatMap((block) => block.items || []))
+    .filter((exercise) => exercise && exercise.locked && programReworkMatchesAny(exercise,state.exclude)).map((exercise) => exercise.name);
   markCurrentProgramDraft("Coach regenerated " + changed + " workout" + (changed === 1 ? "" : "s") + " with focus filters");
   closeProgramDayRework(); renderProgram();
   const assigned = currentProgram.id && loadAssignedWorkouts().some((assignment) => assignment.programId === currentProgram.id && Number(assignment.programDay) === state.dayIndex + 1);
-  showToast(changed + " workout" + (changed === 1 ? "" : "s") + " regenerated · review and approve" + (assigned ? " · already-published copies were not silently changed" : ""));
+  showToast(changed + " workout" + (changed === 1 ? "" : "s") + " regenerated \u00b7 review and approve"
+    + (skippedLocked.length ? " \u00b7 " + skippedLocked.join(", ") + " locked and left alone" : "")
+    + (lockedAgainstRemoval.length ? " \u00b7 kept " + lockedAgainstRemoval.join(", ") + ", locked despite the removal" : "")
+    + (assigned ? " \u00b7 already-published copies were not silently changed" : ""));
   return true;
 }
 function applyProgramExerciseReplacement(context,exercise,scope) {
@@ -1024,7 +1171,7 @@ function applyProgramExerciseReplacement(context,exercise,scope) {
 function applyProgramExerciseAddition(context,exercise,scope) {
   if (!currentProgram || !context || !exercise) return {changed:0,skipped:0,message:"Program context is unavailable"};
   const reason = byId("programSwapReason").value.trim(), overrideMode = byId("programSwapOverride").value || "none", refs = [];
-  programWeekIndexesForScope(context.weekIndex,scope).forEach((weekIndex) => { const day = currentProgram.weeks[weekIndex] && currentProgram.weeks[weekIndex].days[context.dayIndex], block = day && day.session && day.session.blocks[context.blockIndex]; if (day && block) refs.push({weekIndex,day,session:day.session,block}); });
+  programWeekIndexesForScope(context.weekIndex,scope,context.dayIndex).forEach((weekIndex) => { const day = currentProgram.weeks[weekIndex] && currentProgram.weeks[weekIndex].days[context.dayIndex], block = day && day.session && day.session.blocks[context.blockIndex]; if (day && block) refs.push({weekIndex,day,session:day.session,block}); });
   const hardByTarget = refs.map((target) => hardExerciseSafetyIssues(exercise,target.session.spec || {})), absolute = hardByTarget.flat().filter((issue) => issue.absolute || ["safety_metadata"].includes(issue.code));
   if (absolute.length) return {changed:0,skipped:0,message:"This exercise cannot be added: " + [...new Set(absolute.map((issue) => issue.label))].join(" · ")};
   if (hardByTarget.some((issues) => issues.length) && overrideMode === "none") return {changed:0,skipped:0,message:"Choose a documented safety override or select an exercise that matches every client filter"};
@@ -1053,12 +1200,152 @@ function openProgramSupersetEditor(weekIndex,dayIndex,blockIndex) {
   const session = currentProgram.weeks[weekIndex].days[dayIndex].session, block = session.blocks[blockIndex]; if (!block) return false;
   const opened = openSupersetEditor(session,block,blockIndex,null,"","program");
   if (opened && supersetEditorContext) Object.assign(supersetEditorContext,{weekIndex:Number(weekIndex),dayIndex:Number(dayIndex),blockIndex:Number(blockIndex)});
+  paintProgramScopeImpact("supersetProgramScope");
   return opened;
 }
 function clearProgramSupersets(weekIndex,dayIndex,blockIndex) {
   if (!currentProgram || !currentProgram.weeks[weekIndex] || !currentProgram.weeks[weekIndex].days[dayIndex]) return false;
   const session = currentProgram.weeks[weekIndex].days[dayIndex].session, block = session.blocks[blockIndex]; if (!block) return false;
   return clearBlockSupersets(session,block,"program");
+}
+/* ---------- locks (spec section 12) ---------- */
+/* Locking is not a change to the prescription, so it does NOT push the program back to draft.
+   Nothing the client sees moves; what moves is what regeneration is allowed to touch. */
+function toggleProgramExerciseLock(weekIndex,dayIndex,blockIndex,exerciseIndex) {
+  const day = currentProgram && currentProgram.weeks[weekIndex] && currentProgram.weeks[weekIndex].days[dayIndex];
+  const exercise = day && day.session && day.session.blocks[blockIndex] && day.session.blocks[blockIndex].items[exerciseIndex];
+  if (!exercise) return false;
+  if (programDayIsLocked(day)) { showToast("The whole workout is locked \u2014 unlock it to set single exercises"); return false; }
+  exercise.locked = !exercise.locked;
+  renderProgram();
+  showToast(exercise.name + (exercise.locked ? " locked \u2014 regeneration will leave it alone" : " unlocked"));
+  return true;
+}
+function toggleProgramBlockLock(weekIndex,dayIndex,blockIndex) {
+  const day = currentProgram && currentProgram.weeks[weekIndex] && currentProgram.weeks[weekIndex].days[dayIndex];
+  const block = day && day.session && day.session.blocks[blockIndex];
+  if (!block) return false;
+  if (programDayIsLocked(day)) { showToast("The whole workout is locked \u2014 unlock it to set single phases"); return false; }
+  const next = !programBlockIsLocked(day,block);
+  (block.items || []).forEach((exercise) => { exercise.locked = next; });
+  renderProgram();
+  showToast(block.title + (next ? " locked \u2014 " + (block.items || []).length + " exercises" : " unlocked"));
+  return true;
+}
+function toggleProgramDayLock(weekIndex,dayIndex) {
+  const day = currentProgram && currentProgram.weeks[weekIndex] && currentProgram.weeks[weekIndex].days[dayIndex];
+  if (!day) return false;
+  day.locked = !day.locked;
+  renderProgram();
+  showToast(day.name + (day.locked ? " locked \u2014 nothing automatic will change it" : " unlocked"));
+  return true;
+}
+function toggleProgramWeekLock(weekIndex) {
+  const week = currentProgram && currentProgram.weeks[weekIndex];
+  if (!week) return false;
+  const next = !programWeekIsLocked(week);
+  (week.days || []).forEach((day) => { day.locked = next; });
+  renderProgram();
+  showToast("Week " + week.number + (next ? " locked \u2014 " + (week.days || []).length + " workouts" : " unlocked"));
+  return true;
+}
+/* ---------- week copy and paste ---------- */
+/* Holds one week's days, not a reference to them, so editing the source week after copying does
+   not change what is on the clipboard. Cleared when a new program is generated. */
+let programWeekClipboard = null;
+
+/* The base sessions a program was generated from are not stored anywhere: `bases` is a local
+   inside generateProgram and is discarded. So a progressed paste cannot re-run
+   progressSession(base, targetPhase). It applies the DIFFERENCE between the two weeks' phases
+   instead. adjustSetCount and shiftEffort are both additive, so source + (target - source)
+   lands on the same numbers that base + target would have - and unlike a rebuild from a base it
+   carries every edit the coach made. */
+function programProgressionDelta(fromPhase, toPhase) {
+  const from = fromPhase || {}, to = toPhase || {};
+  const delta = {
+    setDelta: (Number(to.setDelta) || 0) - (Number(from.setDelta) || 0),
+    rirShift: (Number(to.rirShift) || 0) - (Number(from.rirShift) || 0),
+    note: to.note || "",
+    /* Absolute, not a delta. A source week that is already deloaded must not be cut a second time. */
+    deload: Boolean(to.deload) && !from.deload,
+  };
+  /* Starter and Return phases name an absolute effort target rather than a nudge off a base, so
+     it passes straight through and the shift is dropped. */
+  if (Array.isArray(to.rirTarget)) { delta.rirTarget = [...to.rirTarget]; delta.rirShift = 0; }
+  return delta;
+}
+/* Spec section 17: completed work is never rewritten. A week the client has started or finished
+   is read-only, whatever the coach does in the draft. */
+function programWeekLockReason(weekIndex) {
+  const week = currentProgram && currentProgram.weeks && currentProgram.weeks[weekIndex];
+  if (!week) return "That week is not part of this program";
+  if (!currentProgram.id) return "";
+  let assignments = [];
+  try { assignments = loadAssignedWorkouts() || []; } catch (error) { return ""; }
+  const started = assignments.some((assignment) => assignment.programId === currentProgram.id
+    && Number(assignment.programWeek) === Number(week.number)
+    && ["in_progress", "completed", "reviewed"].includes(assignmentStatus(assignment)));
+  return started ? "Week " + week.number + " has already been trained \u2014 finished work is never rewritten" : "";
+}
+function copyProgramWeek(weekIndex) {
+  const week = currentProgram && currentProgram.weeks && currentProgram.weeks[weekIndex];
+  if (!week) return false;
+  programWeekClipboard = {
+    number: week.number,
+    phaseName: week.phase && (week.phase.reviewTitle || week.phase.name) || "Training",
+    phase: JSON.parse(JSON.stringify(week.phase || {})),
+    days: JSON.parse(JSON.stringify(week.days || [])),
+  };
+  renderProgram();
+  showToast("Week " + week.number + " copied \u2014 open the week you want it in, then paste");
+  return true;
+}
+function clearProgramWeekClipboard() {
+  programWeekClipboard = null;
+  if (currentProgram) renderProgram();
+  return true;
+}
+/* mode "exact" leaves every number as the coach left it in the source week. mode "progressed"
+   applies the target week's phase on top. */
+function pasteProgramWeek(weekIndex, mode) {
+  if (!requireTrainerMutation("edit program weeks")) return false;
+  if (!currentProgram || !currentProgram.weeks) return false;
+  if (!programWeekClipboard) { showToast("Copy a week first"); return false; }
+  const week = currentProgram.weeks[weekIndex];
+  if (!week) return false;
+  if (Number(week.number) === Number(programWeekClipboard.number)) { showToast("Week " + week.number + " is the week you copied"); return false; }
+  const locked = programWeekLockReason(weekIndex);
+  if (locked) { showToast(locked); return false; }
+  const progressed = mode === "progressed", lockedDays = [];
+  const delta = progressed ? programProgressionDelta(programWeekClipboard.phase, week.phase) : null;
+  /* finalizeGeneratedSession is deliberately NOT called here. applySavedExerciseProgramming
+     inside it reapplies the profile's stored prescriptions and substitutions, which would undo
+     the very edits the coach copied. enrichSessionMetadata is the safe part - it only refreshes
+     derived readouts and ids. */
+  week.days = programWeekClipboard.days.map((day, index) => {
+    const copy = JSON.parse(JSON.stringify(day));
+    if (progressed && copy.session) copy.session = progressSession(copy.session, delta);
+    if (copy.session) {
+      copy.session.pastedFrom = { week: programWeekClipboard.number, mode: progressed ? "progressed" : "exact" };
+      enrichSessionMetadata(copy.session);
+    }
+    const existing = week.days && week.days[index];
+    /* A locked workout in the target week is not overwritten - that is what the lock is for. */
+    if (programDayIsLocked(existing)) { lockedDays.push(existing.name); return existing; }
+    /* The target week keeps its own day name if the coach renamed it there. */
+    if (existing && existing.renamedByCoach) { copy.name = existing.name; copy.renamedByCoach = true; }
+    return copy;
+  });
+  markCurrentProgramDraft("Coach pasted Week " + programWeekClipboard.number + " into Week " + week.number + (progressed ? " with its progression" : " exactly"));
+  renderProgram();
+  /* A deload source cannot be un-deloaded. progressSession dropped its finisher, plyo and power
+     blocks and shortened the rest, and none of that is recoverable from what is left. */
+  const lostStructure = progressed && programWeekClipboard.phase && programWeekClipboard.phase.deload && !week.phase.deload;
+  showToast("Week " + programWeekClipboard.number + " pasted into Week " + week.number
+    + (progressed ? " \u00b7 " + (week.phase && week.phase.name || "this week") + "'s progression applied" : " \u00b7 exact copy")
+    + (lockedDays.length ? " \u00b7 " + lockedDays.join(", ") + " locked and left alone" : "")
+    + (lostStructure ? " \u00b7 it came from a deload week, so the finisher and power work it had dropped are still missing" : ""));
+  return true;
 }
 function selectFocusedProgramWeek(index) {
   if (!currentProgram || !currentProgram.weeks.length) return false;
@@ -1079,15 +1366,45 @@ function focusedProgramWorkspaceHtml(program,savedAssignments,approved,starter) 
   const week = program.weeks[focusedProgramWeekIndex];
   focusedProgramDayIndex = Math.max(0,Math.min(week.days.length - 1,Number(focusedProgramDayIndex) || 0));
   const day = week.days[focusedProgramDayIndex], session = day.session || {}, blocks = session.blocks || [], exerciseCount = blocks.reduce((total,block) => total + (block.items || []).length,0);
+  const weekTools = programWeekToolbarHtml(program, focusedProgramWeekIndex);
   const weekTabs = '<nav class="focused-program-week-tabs" aria-label="Program weeks">' + program.weeks.map((item,index) => '<button class="focused-program-week-tab ' + (index === focusedProgramWeekIndex ? 'on' : '') + '" type="button" aria-pressed="' + (index === focusedProgramWeekIndex) + '" onclick="selectFocusedProgramWeek(' + index + ')"><b>Week ' + item.number + '</b><span>' + escapeHtml(item.phase && (item.phase.reviewTitle || item.phase.name) || 'Training') + '</span></button>').join('') + '</nav>';
   const checkpoint = week.reviewRequired ? '<div class="' + (starter ? 'starter-checkpoint' : 'formal-review-box') + '"><b>' + escapeHtml(week.phase.reviewTitle || 'Coach review') + '</b><p>' + escapeHtml(week.phase.reviewPrompt || 'Review adherence, pain, readiness, performance, technique, preferences, and goals before starting the next block.') + '</p></div>' : '';
   const dayRail = '<nav class="focused-program-day-rail" aria-label="Week ' + week.number + ' training days"><p>Select a workout day</p>' + week.days.map((item,index) => {
     const assigned = savedAssignments.some((assignment) => Number(assignment.programWeek) === week.number && Number(assignment.programDay) === index + 1), itemSession = item.session || {}, itemBlocks = itemSession.blocks || [], itemCount = itemBlocks.reduce((total,block) => total + (block.items || []).length,0), mode = itemSession.calibration ? itemSession.calibration.supportSession ? 'Foundation' : 'Evidence' : itemBlocks.length + ' phases';
-    return '<button class="focused-program-day-button ' + (index === focusedProgramDayIndex ? 'on' : '') + '" type="button" aria-pressed="' + (index === focusedProgramDayIndex) + '" onclick="selectFocusedProgramDay(' + focusedProgramWeekIndex + ',' + index + ')"><span class="focused-program-day-number">' + (index + 1) + '</span><span class="focused-program-day-copy"><b>' + escapeHtml(item.name) + '</b><span>' + escapeHtml(mode) + ' · ' + itemCount + ' exercises</span></span><span class="focused-program-day-state ' + (assigned ? 'done' : '') + '">' + (assigned ? 'Assigned' : 'Draft') + '</span></button>';
+    return '<button class="focused-program-day-button ' + (index === focusedProgramDayIndex ? 'on' : '') + '" type="button" aria-pressed="' + (index === focusedProgramDayIndex) + '" onclick="selectFocusedProgramDay(' + focusedProgramWeekIndex + ',' + index + ')"><span class="focused-program-day-number">' + (index + 1) + '</span><span class="focused-program-day-copy"><b>' + escapeHtml(item.name) + '</b><span>' + escapeHtml(mode) + ' · ' + itemCount + ' exercises</span></span><span class="focused-program-day-state ' + (programDayIsLocked(item) ? 'locked' : assigned ? 'done' : '') + '">' + (programDayIsLocked(item) ? 'Locked' : assigned ? 'Assigned' : 'Draft') + '</span></button>';
   }).join('') + '</nav>';
   const assigned = savedAssignments.some((assignment) => Number(assignment.programWeek) === week.number && Number(assignment.programDay) === focusedProgramDayIndex + 1), calibrationMode = session.calibration ? session.calibration.supportSession ? 'Foundation workout' : 'Calibration evidence' : 'Coach-built workout';
-  const selectedDay = '<article class="focused-program-detail"><header class="focused-program-day-head"><div><div class="result-label">Week ' + week.number + ' · Day ' + (focusedProgramDayIndex + 1) + ' of ' + week.days.length + '</div><h3>' + escapeHtml(day.name) + '</h3><p>' + escapeHtml(day.purpose || week.phase && week.phase.directive || 'Complete the phases in order and preserve the assigned technique, effort, and rest targets.') + '</p><div class="focused-program-day-meta"><span>' + escapeHtml(calibrationMode) + '</span><span>' + blocks.length + ' phases</span><span>' + exerciseCount + ' exercises</span><span>' + escapeHtml(String(program.setup.minutes || 60)) + ' min target</span></div></div><div class="tool-actions"><button class="small-btn" type="button" onclick="openProgramStructureEditor(' + focusedProgramWeekIndex + ',' + focusedProgramDayIndex + ',null)">Edit workout details</button><button class="small-btn primary" type="button" onclick="openProgramDayRework(' + focusedProgramWeekIndex + ',' + focusedProgramDayIndex + ')">Regenerate this workout</button><button class="small-btn" type="button" onclick="printProgram()">Print program</button></div></header><div class="focused-program-phases">' + blocks.map((block,index) => programBlockHtml(block,focusedProgramWeekIndex,focusedProgramDayIndex,index)).join('') + '</div><footer class="focused-program-day-foot"><div class="program-day-assignment ' + (assigned ? 'done' : '') + '">' + (assigned ? 'Registered to client' : 'Not assigned yet') + '</div>' + (approved && !program.calibration ? '<button class="small-btn primary" type="button" onclick="saveAndAssignCurrentProgram(' + week.number + ')">Assign all of Week ' + week.number + '</button>' : '<span class="result-note">' + (program.calibration ? 'Use the calibration-week assignment button above to keep the full first week together.' : 'Coach approval is required before assignment.') + '</span>') + '</footer></article>';
-  return '<section class="focused-program-workspace">' + weekTabs + checkpoint + '<div class="focused-program-shell">' + dayRail + selectedDay + '</div></section>';
+  const dayLocked = programDayIsLocked(day);
+  const selectedDay = '<article class="focused-program-detail' + (dayLocked ? ' locked' : '') + '"><header class="focused-program-day-head"><div><div class="result-label">Week ' + week.number + ' · Day ' + (focusedProgramDayIndex + 1) + ' of ' + week.days.length + '</div><h3>' + escapeHtml(day.name) + '</h3><p>' + escapeHtml(day.purpose || week.phase && week.phase.directive || 'Complete the phases in order and preserve the assigned technique, effort, and rest targets.') + '</p><div class="focused-program-day-meta"><span>' + escapeHtml(calibrationMode) + '</span><span>' + blocks.length + ' phases</span><span>' + exerciseCount + ' exercises</span><span>' + escapeHtml(String(program.setup.minutes || 60)) + ' min target</span></div></div><div class="tool-actions"><button class="small-btn" type="button" onclick="openProgramStructureEditor(' + focusedProgramWeekIndex + ',' + focusedProgramDayIndex + ',null)">Edit workout details</button><button class="small-btn primary" type="button" onclick="openProgramDayRework(' + focusedProgramWeekIndex + ',' + focusedProgramDayIndex + ')">Regenerate this workout</button><button class="small-btn' + (dayLocked ? ' on' : '') + '" type="button" onclick="toggleProgramDayLock(' + focusedProgramWeekIndex + ',' + focusedProgramDayIndex + ')">' + (dayLocked ? 'Unlock this workout' : 'Lock this workout') + '</button><button class="small-btn" type="button" onclick="printProgram()">Print program</button></div></header><div class="focused-program-phases">' + blocks.map((block,index) => programBlockHtml(block,focusedProgramWeekIndex,focusedProgramDayIndex,index)).join('') + '</div><footer class="focused-program-day-foot"><div class="program-day-assignment ' + (assigned ? 'done' : '') + '">' + (assigned ? 'Registered to client' : 'Not assigned yet') + '</div>' + (approved && !program.calibration ? '<button class="small-btn primary" type="button" onclick="saveAndAssignCurrentProgram(' + week.number + ')">Assign all of Week ' + week.number + '</button>' : '<span class="result-note">' + (program.calibration ? 'Use the calibration-week assignment button above to keep the full first week together.' : 'Coach approval is required before assignment.') + '</span>') + '</footer></article>';
+  return '<section class="focused-program-workspace">' + weekTabs + weekTools + checkpoint + '<div class="focused-program-shell">' + dayRail + selectedDay + '</div></section>';
+}
+/* Section 9: build week 1, get it right, then carry it forward. Three actions, no modal - copy
+   the week you are on, then paste it into another week either exactly as you left it or with
+   that week's own progression laid on top. */
+function programWeekToolbarHtml(program, weekIndex) {
+  const week = program.weeks[weekIndex];
+  const locked = programWeekLockReason(weekIndex);
+  const held = programWeekClipboard;
+  const isSource = held && Number(held.number) === Number(week.number);
+  const weekLocked = programWeekIsLocked(week);
+  const counts = programLockedCount(program);
+  const lockNote = counts.days || counts.exercises
+    ? ' Locked: ' + [counts.days ? counts.days + ' workout' + (counts.days === 1 ? '' : 's') : '', counts.exercises ? counts.exercises + ' exercise' + (counts.exercises === 1 ? '' : 's') : ''].filter(Boolean).join(' and ') + ' \u2014 regeneration and sweeps leave those alone.'
+    : '';
+  const copyBtn = '<button class="small-btn" type="button" onclick="copyProgramWeek(' + weekIndex + ')">'
+    + (isSource ? 'Copied' : 'Copy Week ' + week.number) + '</button>'
+    + '<button class="small-btn' + (weekLocked ? ' on' : '') + '" type="button" onclick="toggleProgramWeekLock(' + weekIndex + ')">'
+    + (weekLocked ? 'Unlock Week ' + week.number : 'Lock Week ' + week.number) + '</button>';
+  if (!held) return '<div class="program-week-tools' + (weekLocked ? ' locked' : '') + '"><span class="program-week-tools-label">Week ' + week.number + (weekLocked ? ' \u00b7 locked' : '') + '</span><div class="tool-actions">' + copyBtn
+    + '</div><span class="program-week-tools-note">Copy a week to reuse it \u2014 paste it into another week exactly, or with that week\u2019s progression applied.' + escapeHtml(lockNote) + '</span></div>';
+  const note = isSource ? 'On the clipboard. Open the week you want it in.'
+    : locked ? locked
+    : 'Exact keeps every number as you left it. With progression lays Week ' + week.number + '\u2019s own sets and effort on top.' + lockNote;
+  const paste = isSource || locked ? '' : '<button class="small-btn primary" type="button" onclick="pasteProgramWeek(' + weekIndex + ',&quot;exact&quot;)">Paste exact into Week ' + week.number + '</button>'
+    + '<button class="small-btn primary" type="button" onclick="pasteProgramWeek(' + weekIndex + ',&quot;progressed&quot;)">Paste with progression</button>';
+  return '<div class="program-week-tools' + (locked ? ' locked' : '') + '"><span class="program-week-tools-label">Week ' + held.number + ' \u00b7 ' + escapeHtml(held.phaseName) + ' copied</span><div class="tool-actions">'
+    + copyBtn + paste + '<button class="small-btn" type="button" onclick="clearProgramWeekClipboard()">Clear</button>'
+    + '</div><span class="program-week-tools-note">' + escapeHtml(note) + '</span></div>';
 }
 /* A greyed button still asks to be read, and four of them crowd out the one that matters. A control
    that cannot do anything yet is not shown at all; it appears at the step where it applies. */
@@ -1115,7 +1432,11 @@ function renderProgram() {
   out.className = "";
   const approved = p.approval && p.approval.status === "approved";
   const starter = p.setup.programMode === "starter" || p.starter;
-  const continuityCopy = p.calibration ? "Only the marked anchors collect goal-specific evidence. The rest remains useful training, and no max testing is required." : (p.setup.templateTitle ? "Adapted from " + p.setup.templateTitle + ". " : "") + (starter ? "The same day templates repeat for all three weeks; only the prescription progresses. Week 1 includes a client fit review." : "Compounds stay consistent through the four-week phase; accessories rotate every two weeks.");
+  const continuityCopy = p.calibration ? "Only the marked anchors collect goal-specific evidence. The rest remains useful training, and no max testing is required." : (p.setup.templateTitle ? (p.setup.templateFit && p.setup.templateFit.applied === false
+      ? "Built for " + p.setup.templateTitle + ", but its day structure was not used \u2014 " + p.setup.templateFit.note + " "
+      : "Adapted from " + p.setup.templateTitle + ". "
+        + (p.setup.templateFit && p.setup.templateFit.note ? p.setup.templateFit.note + " " : "")
+        + (p.setup.templateProgression ? p.setup.templateProgression + " " : "")) : "") + (starter ? "The same day templates repeat for all three weeks; only the prescription progresses. Week 1 includes a client fit review." : "Compounds stay consistent through the four-week phase; accessories rotate every two weeks.");
   const savedAssignments = p.id ? loadAssignedWorkouts().filter((item) => item.programId === p.id) : [];
   const versionLabel = 'Version ' + Number(p.versionNumber || 1) + ' · ' + String(p.lifecycle || (savedAssignments.length ? 'published' : approved ? 'approved' : 'draft')).replace(/_/g,' ');
   const profile = loadProfiles().find((item) => item.id === p.profileId || item.id === p.setup.profileId) || loadProfiles().find((item) => clientMatches(item.name,p.setup.client)), tailoredUnlocked = profile && baselineCanTailor(profile);

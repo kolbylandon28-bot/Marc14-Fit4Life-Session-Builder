@@ -27,7 +27,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="manifest" href="manifest.webmanifest?v=20261211-v225-stage0">
+<link rel="manifest" href="manifest.webmanifest?v=20261211-v229-length">
 <link rel="icon" href="theme-assets/oom-mark-512.png" type="image/png">
 <link rel="apple-touch-icon" href="theme-assets/oom-mark-512.png">
 <title>Of Our Making — Training Platform</title>
@@ -37,7 +37,7 @@
 (function(){var m="platform";try{var g=new URLSearchParams(location.search).get("gym");if(g&&String(g).trim())m="branch";}catch(_){}
 document.documentElement.setAttribute("data-gate-identity",m);})();
 </script>
-<link rel="stylesheet" href="styles.css?v=20261211-v225-stage0">
+<link rel="stylesheet" href="styles.css?v=20261211-v229-length">
 <style>
 .branch-switcher{position:relative;flex:0 0 auto}
 .branch-switcher-btn{display:inline-flex;align-items:center;gap:7px;max-width:210px;border:1px solid var(--line);background:var(--slate-2);color:var(--text-dim);border-radius:7px;padding:8px 10px;font:700 11px var(--display);letter-spacing:.06em;text-transform:uppercase;cursor:pointer;transition:border-color .16s ease,color .16s ease}
@@ -557,7 +557,7 @@ document.documentElement.setAttribute("data-gate-identity",m);})();
           <div class="program-setup-grid program-schedule-grid">
             <div class="compact-field"><label for="programMode">Program type</label><select id="programMode" onchange="chooseProgramMode()"><option value="starter" selected>3-week starter rhythm</option><option value="return">3-week return rhythm</option><option value="progressive">Ongoing progressive program</option></select></div>
             <div class="compact-field"><label for="programDays">Days per week</label><select id="programDays"><option value="1">1 day</option><option value="2" selected>2 days</option><option value="3">3 days</option><option value="4">4 days</option><option value="5">5 days</option></select><span class="storage-note" id="programTierNote" data-tiers-only></span></div>
-            <div class="compact-field"><label for="programWeeks">Program length</label><select id="programWeeks" disabled><option value="3" selected>3 weeks</option><option value="4">4 weeks</option><option value="6">6 weeks</option><option value="8">8 weeks</option><option value="12">12 weeks</option></select></div>
+            <div class="compact-field"><label for="programWeeks">Program length</label><select id="programWeeks" oninput="setProgramWeeksChosen()"><option value="1">1 week</option><option value="2">2 weeks</option><option value="3" selected>3 weeks</option><option value="4">4 weeks</option><option value="5">5 weeks</option><option value="6">6 weeks</option><option value="7">7 weeks</option><option value="8">8 weeks</option><option value="9">9 weeks</option></select></div>
             <div class="compact-field"><label for="programMinutes">Session length</label><select id="programMinutes"><option value="" selected data-tiers-text="Use their tier (60 min)" data-plain-text="Use their usual session length">Use their tier (60 min)</option><option value="30">30 min</option><option value="45">45 min</option><option value="60">60 min</option><option value="90">90 min</option></select></div>
             <div class="compact-field"><label for="programFocus">Extra muscle emphasis</label><select id="programFocus"><option value="">No extra emphasis</option><option value="chest">Chest</option><option value="back">Back</option><option value="shoulders">Shoulders</option><option value="quads">Quads</option><option value="hamstrings">Hamstrings</option><option value="glutes">Glutes</option><option value="arms">Arms</option><option value="calves">Calves</option><option value="core">Core</option></select></div>
             <div class="program-mode-note" id="programModeNote"><b>Starter rhythm · recommended for new clients</b>Two recognizable workouts repeat for three weeks. Week 1 learns the plan, Week 2 repeats it with a small progression, and Week 3 builds confidence without swapping the exercise menu. A client review follows Week 1.</div>
@@ -779,7 +779,7 @@ document.documentElement.setAttribute("data-gate-identity",m);})();
       <div class="compact-field"><label for="exerciseSwapScope">Apply this preference</label><select id="exerciseSwapScope"><option value="today">Today only</option><option value="future">Future workouts too</option></select></div>
     </div>
     <div class="compact-grid" id="programSwapFields" style="margin-top:10px;display:none">
-      <div class="compact-field wide"><label for="programSwapScope">Apply replacement to</label><select id="programSwapScope"><option value="single">This workout only</option><option value="remaining">Unfinished repeats from this week forward</option><option value="all">Every matching workout in this program</option><option value="future">Future generated workouts too</option></select><span class="storage-note">Completed workout history never changes. Published workouts that have not started synchronize after the coach reapproves this draft.</span></div>
+      <div class="compact-field wide"><label for="programSwapScope">Apply replacement to</label><select id="programSwapScope" oninput="paintProgramScopeImpact(&quot;programSwapScope&quot;)"><option value="single">This workout only</option><option value="remaining">Unfinished repeats from this week forward</option><option value="all">Every matching workout in this program</option><option value="future">Future generated workouts too</option></select><span class="scope-impact-note" id="programSwapScopeImpact" style="display:none"></span><span class="storage-note">Completed workout history never changes. Published workouts that have not started synchronize after the coach reapproves this draft.</span></div>
       <div class="compact-field wide"><label for="programSwapReason">Coach reason</label><textarea id="programSwapReason" placeholder="Why this change is appropriate for this client"></textarea></div>
       <div class="compact-field"><label for="programSwapCalibration">If this is calibration evidence</label><select id="programSwapCalibration"><option value="transfer">Transfer the calibration responsibility when the replacement tests the same pattern</option><option value="reassign">Keep this replacement, then reassign calibration to another movement</option><option value="remove">Remove this calibration measure with a documented reason</option></select></div>
       <div class="compact-field"><label for="programSwapOverride">Safety override</label><select id="programSwapOverride"><option value="none">Do not override client filters</option><option value="modified">Coach-approved modified trial</option><option value="allow">Coach-approved normal trial</option></select></div>
@@ -800,7 +800,7 @@ document.documentElement.setAttribute("data-gate-identity",m);})();
       <section class="program-rework-group"><span>Replace it with</span><div class="program-rework-chips" id="programReworkAdd"></div></section>
     </div>
     <div class="compact-grid" style="margin-top:12px">
-      <div class="compact-field"><label for="programReworkScope">Apply the new structure to</label><select id="programReworkScope"><option value="single">This workout only</option><option value="remaining">This program day from this week forward</option><option value="all">This program day in every week</option></select></div>
+      <div class="compact-field"><label for="programReworkScope">Apply the new structure to</label><select id="programReworkScope" oninput="paintProgramScopeImpact(&quot;programReworkScope&quot;)"><option value="single">This workout only</option><option value="remaining">This program day from this week forward</option><option value="all">This program day in every week</option></select><span class="scope-impact-note" id="programReworkScopeImpact" style="display:none"></span></div>
       <div class="compact-field"><label for="programReworkPrimary">Primary lift</label><select id="programReworkPrimary"><option value="keep">Keep it when it does not conflict</option><option value="new">Generate a new primary lift</option></select></div>
     </div>
     <div class="program-rework-note" id="programReworkSummary">Choose at least one area to remove or add. The full workout—including warm-up, main work, conditioning, and cool-down—will be rechecked against the client’s equipment and limitations.</div>
@@ -852,7 +852,7 @@ document.documentElement.setAttribute("data-gate-identity",m);})();
       <div class="compact-field wide"><label for="prescriptionEffort">Target effort</label><input id="prescriptionEffort" placeholder="RPE 8 / 2 reps in reserve"></div>
       <div class="compact-field wide"><label for="prescriptionLoad">Target load or load rule</label><input id="prescriptionLoad" placeholder="95 lb, use last successful load, or form-first"></div>
       <div class="compact-field wide"><label for="prescriptionCue">Coach cue / setup note</label><textarea id="prescriptionCue" placeholder="One clear instruction the client sees during the workout"></textarea></div>
-      <div class="compact-field wide" id="prescriptionScopeField"><label for="prescriptionScope">Apply this edit to</label><select id="prescriptionScope"><option value="single">This workout only</option><option value="remaining">Unfinished repeats from this week forward</option><option value="all">Every matching workout in this program</option><option value="future">Future generated workouts too</option></select></div>
+      <div class="compact-field wide" id="prescriptionScopeField"><label for="prescriptionScope">Apply this edit to</label><select id="prescriptionScope" oninput="paintProgramScopeImpact(&quot;prescriptionScope&quot;)"><option value="single">This workout only</option><option value="remaining">Unfinished repeats from this week forward</option><option value="all">Every matching workout in this program</option><option value="future">Future generated workouts too</option></select><span class="scope-impact-note" id="prescriptionScopeImpact" style="display:none"></span></div>
       <div class="compact-field wide" id="prescriptionCalibrationField"><label for="prescriptionCalibration">Calibration responsibility</label><select id="prescriptionCalibration"><option value="keep">Keep this as calibration evidence</option><option value="remove">Remove the calibration measure with a documented reason</option></select></div>
       <div class="compact-field wide"><label for="prescriptionReason">Reason for change</label><textarea id="prescriptionReason" placeholder="Required for calibration changes or filter overrides"></textarea></div>
     </div>
@@ -869,7 +869,7 @@ document.documentElement.setAttribute("data-gate-identity",m);})();
     <div class="prescription-grid">
       <div class="compact-field wide"><label for="programStructureTitle">Title</label><input id="programStructureTitle" type="text"></div>
       <div class="compact-field wide"><label for="programStructurePurpose">Purpose / client explanation</label><textarea id="programStructurePurpose"></textarea></div>
-      <div class="compact-field wide"><label for="programStructureScope">Apply this edit to</label><select id="programStructureScope"><option value="single">This workout only</option><option value="remaining">Unfinished repeats from this week forward</option><option value="all">Every matching workout in this program</option><option value="future">Future generated workouts too</option></select></div>
+      <div class="compact-field wide"><label for="programStructureScope">Apply this edit to</label><select id="programStructureScope" oninput="paintProgramScopeImpact(&quot;programStructureScope&quot;)"><option value="single">This workout only</option><option value="remaining">Unfinished repeats from this week forward</option><option value="all">Every matching workout in this program</option><option value="future">Future generated workouts too</option></select><span class="scope-impact-note" id="programStructureScopeImpact" style="display:none"></span></div>
       <div class="compact-field wide"><label for="programStructureReason">Coach reason</label><textarea id="programStructureReason" placeholder="Why this structure is right for the client"></textarea></div>
     </div>
     <div id="programPhaseStructureActions" class="tool-actions" hidden><button class="small-btn" type="button" onclick="applyProgramPhaseStructureAction('up')">Move phase up</button><button class="small-btn" type="button" onclick="applyProgramPhaseStructureAction('down')">Move phase down</button><button class="small-btn danger" type="button" onclick="applyProgramPhaseStructureAction('remove')">Remove phase</button></div>
@@ -896,7 +896,7 @@ document.documentElement.setAttribute("data-gate-identity",m);})();
       <div class="compact-field"><label for="supersetSecond">A2 · paired movement</label><select id="supersetSecond" onchange="paintSupersetEditorWarning()"></select></div>
     </div>
     <div id="supersetProgramFields" class="prescription-grid" hidden>
-      <div class="compact-field wide"><label for="supersetProgramScope">Apply this pairing to</label><select id="supersetProgramScope"><option value="single">This workout only</option><option value="remaining">Unfinished repeats from this week forward</option><option value="all">Every matching workout in this program</option><option value="future">Future generated workouts too</option></select></div>
+      <div class="compact-field wide"><label for="supersetProgramScope">Apply this pairing to</label><select id="supersetProgramScope" oninput="paintProgramScopeImpact(&quot;supersetProgramScope&quot;)"><option value="single">This workout only</option><option value="remaining">Unfinished repeats from this week forward</option><option value="all">Every matching workout in this program</option><option value="future">Future generated workouts too</option></select><span class="scope-impact-note" id="supersetProgramScopeImpact" style="display:none"></span></div>
       <div class="compact-field wide"><label for="supersetProgramReason">Coach reason</label><textarea id="supersetProgramReason" placeholder="Why this pairing or structure change fits the client"></textarea></div>
     </div>
     <div id="supersetEditorWarning" class="superset-warning">Choose two different movements. The client can alternate them before taking the prescribed rest.</div>
@@ -924,7 +924,7 @@ document.documentElement.setAttribute("data-gate-identity",m);})();
         <p>The client’s profile will still control injuries, equipment, cardio access, age, and experience.</p>
         <div class="compact-field"><label for="marketTemplateClient">Select client</label><select id="marketTemplateClient"><option value="">Choose a client…</option></select></div>
         <div class="compact-grid" style="margin-top:10px">
-          <div class="compact-field"><label for="marketTemplateWeeks">Weeks</label><select id="marketTemplateWeeks"><option value="3">3 weeks</option><option value="4">4 weeks</option><option value="6">6 weeks</option><option value="8">8 weeks</option><option value="12">12 weeks</option></select></div>
+          <div class="compact-field"><label for="marketTemplateWeeks">Weeks</label><select id="marketTemplateWeeks"><option value="1">1 week</option><option value="2">2 weeks</option><option value="3">3 weeks</option><option value="4">4 weeks</option><option value="5">5 weeks</option><option value="6">6 weeks</option><option value="7">7 weeks</option><option value="8">8 weeks</option><option value="9">9 weeks</option></select></div>
           <div class="compact-field"><label for="marketTemplateDays">Days per week</label><select id="marketTemplateDays"><option value="2">2 days</option><option value="3">3 days</option><option value="4">4 days</option><option value="5">5 days</option></select></div>
           <div class="compact-field wide"><label for="marketTemplateMinutes">Session length</label><select id="marketTemplateMinutes"><option value="30">30 min</option><option value="45">45 min</option><option value="60">60 min</option><option value="90">90 min</option></select></div>
         </div>
@@ -1400,41 +1400,41 @@ document.documentElement.setAttribute("data-gate-identity",m);})();
   </div>
 </div>
 
-<script src="vendor/supabase-js-2.110.9.js?v=20261211-v225-stage0"></script>
-<script src="cloud-sync.js?v=20261211-v225-stage0"></script>
-<script src="js/engine/exercise-library.js?v=20261211-v225-stage0"></script>
-<script src="js/engine/session-engine.js?v=20261211-v225-stage0"></script>
-<script src="js/engine/session-builders.js?v=20261211-v225-stage0"></script>
-<script src="js/engine/personalization.js?v=20261211-v225-stage0"></script>
-<script src="js/engine/booking-import.js?v=20261211-v225-stage0"></script>
-<script src="js/app/navigation.js?v=20261211-v225-stage0"></script>
-<script src="js/app/program-app.js?v=20261211-v225-stage0"></script>
-<script src="js/app/forms.js?v=20261211-v225-stage0"></script>
-<script src="js/engine/generation.js?v=20261211-v225-stage0"></script>
-<script src="js/app/rendering.js?v=20261211-v225-stage0"></script>
-<script src="js/app/calculations-timers.js?v=20261211-v225-stage0"></script>
-<script src="js/engine/multiweek-programs.js?v=20261211-v225-stage0"></script>
-<script src="js/app/readiness-progress.js?v=20261211-v225-stage0"></script>
-<script src="js/app/client-consultation.js?v=20261211-v225-stage0"></script>
-<script src="js/trainer/client-phase-track.js?v=20261211-v225-stage0"></script>
-  <script src="js/trainer/trainer-hub.js?v=20261211-v225-stage0"></script>
-<script src="js/app/branch-identity.js?v=20261211-v225-stage0"></script>
-<script src="js/trainer/coaching-support.js?v=20261211-v225-stage0"></script>
-<script src="js/app/role-governance.js?v=20261211-v225-stage0"></script>
-<script src="js/app/action-calendar.js?v=20261211-v225-stage0"></script>
-<script src="js/app/workout-feedback-reports.js?v=20261211-v225-stage0"></script>
-<script src="js/app/booking-import-ui.js?v=20261211-v225-stage0"></script>
-<script src="js/app/trainer-audits.js?v=20261211-v225-stage0"></script>
-<script src="js/app/area-art.js?v=20261211-v225-stage0"></script>
-<script src="js/app/training-locations.js?v=20261211-v225-stage0"></script>
-<script src="js/app/branch-switcher.js?v=20261211-v225-stage0"></script>
-<script src="js/app/work-areas.js?v=20261211-v225-stage0"></script>
-<script src="js/app/area-tools.js?v=20261211-v225-stage0"></script>
-<script src="js/app/walkthrough.js?v=20261211-v225-stage0"></script>
-<script src="js/app/intro-video.js?v=20261211-v225-stage0"></script>
+<script src="vendor/supabase-js-2.110.9.js?v=20261211-v229-length"></script>
+<script src="cloud-sync.js?v=20261211-v229-length"></script>
+<script src="js/engine/exercise-library.js?v=20261211-v229-length"></script>
+<script src="js/engine/session-engine.js?v=20261211-v229-length"></script>
+<script src="js/engine/session-builders.js?v=20261211-v229-length"></script>
+<script src="js/engine/personalization.js?v=20261211-v229-length"></script>
+<script src="js/engine/booking-import.js?v=20261211-v229-length"></script>
+<script src="js/app/navigation.js?v=20261211-v229-length"></script>
+<script src="js/app/program-app.js?v=20261211-v229-length"></script>
+<script src="js/app/forms.js?v=20261211-v229-length"></script>
+<script src="js/engine/generation.js?v=20261211-v229-length"></script>
+<script src="js/app/rendering.js?v=20261211-v229-length"></script>
+<script src="js/app/calculations-timers.js?v=20261211-v229-length"></script>
+<script src="js/engine/multiweek-programs.js?v=20261211-v229-length"></script>
+<script src="js/app/readiness-progress.js?v=20261211-v229-length"></script>
+<script src="js/app/client-consultation.js?v=20261211-v229-length"></script>
+<script src="js/trainer/client-phase-track.js?v=20261211-v229-length"></script>
+  <script src="js/trainer/trainer-hub.js?v=20261211-v229-length"></script>
+<script src="js/app/branch-identity.js?v=20261211-v229-length"></script>
+<script src="js/trainer/coaching-support.js?v=20261211-v229-length"></script>
+<script src="js/app/role-governance.js?v=20261211-v229-length"></script>
+<script src="js/app/action-calendar.js?v=20261211-v229-length"></script>
+<script src="js/app/workout-feedback-reports.js?v=20261211-v229-length"></script>
+<script src="js/app/booking-import-ui.js?v=20261211-v229-length"></script>
+<script src="js/app/trainer-audits.js?v=20261211-v229-length"></script>
+<script src="js/app/area-art.js?v=20261211-v229-length"></script>
+<script src="js/app/training-locations.js?v=20261211-v229-length"></script>
+<script src="js/app/branch-switcher.js?v=20261211-v229-length"></script>
+<script src="js/app/work-areas.js?v=20261211-v229-length"></script>
+<script src="js/app/area-tools.js?v=20261211-v229-length"></script>
+<script src="js/app/walkthrough.js?v=20261211-v229-length"></script>
+<script src="js/app/intro-video.js?v=20261211-v229-length"></script>
 <!-- Last before init.js on purpose: the router has to be the outermost show() wrapper. -->
-<script src="js/trainer/week-planner.js?v=20261211-v225-stage0"></script>
-<script src="js/app/router.js?v=20261211-v225-stage0"></script>
-<script src="js/init.js?v=20261211-v225-stage0"></script>
+<script src="js/trainer/week-planner.js?v=20261211-v229-length"></script>
+<script src="js/app/router.js?v=20261211-v229-length"></script>
+<script src="js/init.js?v=20261211-v229-length"></script>
 </body>
 </html>

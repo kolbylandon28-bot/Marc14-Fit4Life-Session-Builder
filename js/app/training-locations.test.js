@@ -115,10 +115,16 @@ t("a Return rhythm exists for someone who trained before",
   /function returnProgramPhase/.test(mw), true);
 t("it rebuilds load rather than teaching the movements",
   /Work from where you are now, not where you were/.test(mw), true);
-t("it holds three weeks like the starter",
-  /\(programMode === "starter" \|\| programMode === "return"\) \? 3/.test(mw), true);
-t("but it does not force his days down to two",
-  /mode === "return"[\s\S]{0,400}?weeks\.value = "3"; weeks\.disabled = true;/.test(mw), true);
+/* Both of these used to pin the pinning: three weeks was FORCED and the length select was
+   DISABLED in this mode. His call 2026-12-11 made the length free from one to nine, so what is
+   worth asserting now is that three is still where a mode switch lands, and that a length the
+   coach picked himself is not overwritten by it. */
+t("three weeks is still where a return lands",
+  /mode === "return"[\s\S]{0,400}?if \(!programWeeksModeTouched\) weeks\.value = "3";/.test(mw), true);
+t("but the length is his to change",
+  /mode === "return"[\s\S]{0,400}?weeks\.disabled = false;/.test(mw), true);
+t("and it does not force his days down to two the way the starter does",
+  /mode === "return"[\s\S]*?\n  \} else \{/.exec(mw)[0].includes("days.value ="), false);
 t("both entry buttons exist",
   /function buildStarterProgram/.test(mw) && /function buildReturnProgram/.test(mw), true);
 t("experience highlights a button, it never hides one",

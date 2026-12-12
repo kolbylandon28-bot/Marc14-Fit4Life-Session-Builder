@@ -714,26 +714,81 @@ const PROGRAM_MARKETPLACE = [
     {name:"Day 4 · Repeat-effort conditioning",detail:"Progressive warm-up · sport-supportive intervals · low-fatigue accessories · recovery finish",muscles:[],optionIndex:0},
   ],progression:"Power work stays early while the athlete is fresh. Preserve speed and crisp technique, keep strength anchors stable, and use Week 4 and Week 8 to review fatigue and competition demands." },
 ];
+/* ---------- the owner's own presets ---------- */
+/* PROGRAM_MARKETPLACE above is the built-in catalogue: identical at every branch and only
+   changeable by shipping the app. A trainer-saved template is the opposite - it syncs as a
+   sync_record stamped with one organization_id (cloud-sync.js:1558), so it exists at ONE branch
+   and is invisible at the others.
+   This third list is the owner's: his presets, present at every branch, not editable by anyone in
+   the UI. Same mechanism as the built-in catalogue, different authorship - which is the honest way
+   to do it without a new Supabase table. These two are the cases he meets daily. */
+const OWNER_PRESETS = [
+  { id:"starter-rec-center",title:"Starter at the rec center",author:"Of Our Making",scope:"owner",
+    weeks:3,days:3,minutes:60,level:"New",focus:"General",goal:"general",trainingStyle:"resistance",
+    programMode:"starter",
+    /* The four patterns a new lifter is here to learn. Locked, so three weeks of regeneration can
+       rotate accessories freely and never move the lifts the block is actually teaching. */
+    lockPatterns:["squat","hinge","h_push","h_pull"],
+    desc:"Three full-body days for somebody who has never trained properly. The same four patterns every week so they can actually learn them, with a fit review at the end of week 1.",
+    sessions:[
+      {name:"Day 1 · Learn the patterns",detail:"Movement warm-up · squat pattern · horizontal press · supported row · trunk work",muscles:[],optionIndex:0},
+      {name:"Day 2 · Learn the patterns",detail:"Posterior warm-up · hinge pattern · overhead press · vertical pull · loaded carry",muscles:[],optionIndex:1},
+      {name:"Day 3 · Learn the patterns",detail:"Dynamic warm-up · split-stance legs · press variation · row variation · easy conditioning",muscles:[],optionIndex:2},
+    ],
+    progression:"Technique before load. The same four lifts appear every week so they become familiar; only the sets and the effort move. Week 1 carries a client fit review - use it to confirm the lifts are comfortable before anything gets heavier." },
+  { id:"returning-after-time-off",title:"Returning after time off",author:"Of Our Making",scope:"owner",
+    weeks:3,days:3,minutes:60,level:"Returning",focus:"General",goal:"general",trainingStyle:"resistance",
+    /* The whole reason this preset could not exist before: applying a template guessed the mode
+       from the week count, so any 3-week preset became "starter". A returner is not a beginner. */
+    programMode:"return",
+    lockPatterns:["squat","hinge","h_push","h_pull"],
+    desc:"For somebody who has trained before and stopped. Normal exercises, deliberately held-back effort in week 1, climbing over three weeks. Not a beginner block.",
+    sessions:[
+      {name:"Day 1 · Re-entry, lower emphasis",detail:"Thorough warm-up · squat pattern · horizontal press · supported row · trunk work",muscles:[],optionIndex:0},
+      {name:"Day 2 · Re-entry, upper emphasis",detail:"Shoulder and hip preparation · hinge pattern · overhead press · vertical pull · carry",muscles:[],optionIndex:1},
+      {name:"Day 3 · Re-entry, full body",detail:"Dynamic warm-up · split-stance legs · press variation · row variation · controlled conditioning",muscles:[],optionIndex:2},
+    ],
+    progression:"They know how to lift; what they have lost is tolerance. Week 1 is held well short of failure on purpose, week 2 and week 3 close that gap. Keep the four main patterns identical so soreness and readiness are comparable week to week." },
+];
+/* Every template the app knows about, in layer order. */
+function allProgramTemplates() { return [...PROGRAM_MARKETPLACE,...OWNER_PRESETS,...loadMarketPrograms()]; }
+function programTemplateScope(item) {
+  if (!item) return "branch";
+  if (item.scope) return item.scope;
+  if (OWNER_PRESETS.some((preset) => preset.id === item.id || preset.id === item.templateId)) return "owner";
+  if (PROGRAM_MARKETPLACE.some((preset) => preset.id === item.id || preset.id === item.templateId)) return "builtin";
+  return "branch";
+}
+const PROGRAM_TEMPLATE_SCOPE_LABELS = {
+  builtin:"Built in \u00b7 every branch",
+  owner:"Yours \u00b7 every branch",
+  branch:"Saved here \u00b7 this branch only",
+};
 function normalizedMarketTemplate(item) {
   const focus = String(item && item.focus || "General").toLowerCase();
   const goal = item && item.goal || (focus.includes("strength") ? "strength" : focus.includes("muscle") ? "hypertrophy" : focus.includes("cardio") ? "conditioning" : focus.includes("performance") ? "athletic" : "general");
   const trainingStyle = item && item.trainingStyle || (goal === "conditioning" ? "cardio" : goal === "athletic" ? "performance" : "resistance");
   const days = Math.max(2,Math.min(5,Number(item && item.days) || (Array.isArray(item && item.sessions) ? item.sessions.length : 3)));
+  /* A template may now name its own programme mode and the movement patterns it wants held in
+     place. Both are optional, so every older saved template keeps working untouched. */
+  const programMode = ["starter","return","progressive"].includes(item && item.programMode) ? item.programMode : "";
+  const weeks = programWeeksInRange(item && item.weeks, 3);
+  const lockPatterns = Array.isArray(item && item.lockPatterns) ? [...new Set(item.lockPatterns.filter((key) => PROGRAM_LOCKABLE_PATTERNS.includes(key)))] : [];
   const sessions = Array.isArray(item && item.sessions) && item.sessions.length ? item.sessions : Array.from({length:days},(_,index) => ({name:"Day " + (index + 1) + " · Coach-defined session",detail:"The trainer will choose the warm-up, primary work, supporting exercises, conditioning, and cool-down in the program builder."}));
-  return { ...item,goal,trainingStyle,days,sessions,minutes:Number(item && item.minutes) || 60,progression:item && item.progression || "Keep the main training pattern recognizable, progress one variable at a time, and use scheduled coach reviews before changing the phase." };
+  return { ...item,goal,trainingStyle,days,sessions,weeks,programMode,lockPatterns,scope:programTemplateScope(item),minutes:Number(item && item.minutes) || 60,progression:item && item.progression || "Keep the main training pattern recognizable, progress one variable at a time, and use scheduled coach reviews before changing the phase." };
 }
 function marketTemplateById(id) {
-  const items = [...PROGRAM_MARKETPLACE,...loadMarketPrograms()];
+  const items = allProgramTemplates();
   const found = items.find((item) => item.id === id) || items.find((item) => item.templateId === id);
   if (!found) return null;
-  const original = found.templateId && PROGRAM_MARKETPLACE.find((item) => item.id === found.templateId);
-  return normalizedMarketTemplate(original ? { ...original,...found,sessions:found.sessions || original.sessions,progression:found.progression || original.progression } : found);
+  const original = found.templateId && [...PROGRAM_MARKETPLACE,...OWNER_PRESETS].find((item) => item.id === found.templateId);
+  return normalizedMarketTemplate(original ? { ...original,...found,sessions:found.sessions || original.sessions,progression:found.progression || original.progression,programMode:found.programMode || original.programMode,lockPatterns:found.lockPatterns || original.lockPatterns } : found);
 }
 function renderMarketplaceModule() {
-  const saved = loadMarketPrograms(), catalog = [...PROGRAM_MARKETPLACE,...saved.filter((item) => item.published)];
+  const saved = loadMarketPrograms(), catalog = [...PROGRAM_MARKETPLACE,...OWNER_PRESETS,...saved.filter((item) => item.published)];
   const cards = catalog.map((raw) => {
     const item = normalizedMarketTemplate(raw), isSaved = saved.some((savedItem) => savedItem.templateId === item.id || savedItem.id === item.id);
-    return '<article class="market-template-card"><h4>' + escapeHtml(item.title) + '</h4><span>' + escapeHtml(item.author || 'Local trainer') + ' · ' + item.weeks + ' weeks · ' + item.days + ' days/week · ' + escapeHtml(item.level) + '</span><p>' + escapeHtml(item.desc || "Coach-defined reusable program structure.") + '</p><div class="template-tags"><span>' + escapeHtml(item.focus) + '</span><span>' + (isSaved ? 'Saved to gym' : 'Available') + '</span></div><div class="tool-actions"><button class="small-btn primary" onclick="openProgramTemplatePreview(\'' + escapeHtml(item.id) + '\')">Preview &amp; customize</button><button class="small-btn" onclick="installProgramTemplate(\'' + escapeHtml(item.id) + '\')">' + (isSaved ? 'Saved' : 'Save template') + '</button></div></article>';
+    return '<article class="market-template-card"><h4>' + escapeHtml(item.title) + '</h4><span>' + escapeHtml(PROGRAM_TEMPLATE_SCOPE_LABELS[item.scope] || item.author || 'Local trainer') + ' · ' + item.weeks + ' weeks · ' + item.days + ' days/week · ' + escapeHtml(item.level) + '</span><p>' + escapeHtml(item.desc || "Coach-defined reusable program structure.") + '</p><div class="template-tags"><span>' + escapeHtml(item.focus) + '</span><span>' + (isSaved ? 'Saved to gym' : 'Available') + '</span></div><div class="tool-actions"><button class="small-btn primary" onclick="openProgramTemplatePreview(\'' + escapeHtml(item.id) + '\')">Preview &amp; customize</button><button class="small-btn" onclick="installProgramTemplate(\'' + escapeHtml(item.id) + '\')">' + (isSaved ? 'Saved' : 'Save template') + '</button></div></article>';
   }).join("");
   const installed = saved.filter((item) => !item.published).map((item) => '<div class="advanced-list-item"><b>' + escapeHtml(item.title) + '</b><span>Saved ' + new Date(item.installedAt).toLocaleDateString() + '</span><div class="tool-actions"><button class="small-btn" onclick="openProgramTemplatePreview(\'' + escapeHtml(item.id) + '\')">Preview &amp; customize</button></div></div>').join("");
   return '<div class="advanced-grid"><section class="advanced-card wide"><h3>Program template library</h3><p>Preview reusable weekly structures before saving one or adapting it to a client. These are coaching starting points, not one-click prescriptions. Individual limitations, equipment, experience, and goals are re-applied in the program builder.</p><div class="market-catalog-grid">' + cards + '</div></section><section class="advanced-card"><h3>Create an organization template</h3><div class="compact-grid"><div class="compact-field wide"><label for="marketTitle">Program title</label><input id="marketTitle"></div><div class="compact-field"><label for="marketWeeks">Weeks</label><input id="marketWeeks" type="number" min="1" max="52" value="6"></div><div class="compact-field"><label for="marketFocus">Focus</label><input id="marketFocus" placeholder="Strength · Cardio · Sport"></div><div class="compact-field wide"><label for="marketDescription">Description</label><textarea id="marketDescription"></textarea></div></div><div class="tool-actions"><button class="small-btn primary" onclick="publishLocalProgram()">Save organization template</button></div></section><section class="advanced-card"><h3>Saved template library</h3><div class="advanced-list">' + (installed || '<div class="empty-state">No templates saved yet.</div>') + '</div><div class="capability-note">Saved templates remain trainer-controlled. This is an internal template library—not a public paid marketplace. Loading a template never bypasses client equipment, pain, limitation, or coach-approval checks.</div></section></div>';
@@ -749,7 +804,8 @@ function openProgramTemplatePreview(id) {
   const clientSelect = byId("marketTemplateClient"), profiles = loadProfiles();
   clientSelect.innerHTML = '<option value="">Choose a client…</option>' + profiles.map((profile) => '<option value="' + escapeHtml(profile.id) + '">' + escapeHtml(profile.name) + ' · @' + escapeHtml(profileUsername(profile)) + '</option>').join("");
   clientSelect.value = "";
-  byId("marketTemplateWeeks").value = String([3,4,6,8,12].includes(Number(item.weeks)) ? item.weeks : 6);
+  /* Every length from one to nine is now offered, so a preset's own week count always fits. */
+  byId("marketTemplateWeeks").value = String(programWeeksInRange(item.weeks, 3));
   byId("marketTemplateDays").value = String(item.days);
   byId("marketTemplateMinutes").value = String([30,45,60,90].includes(Number(item.minutes)) ? item.minutes : 60);
   modal.classList.add("open"); return true;
@@ -762,14 +818,20 @@ function loadMarketTemplateForClient() {
   if (!item) { showToast("That template is no longer available"); return false; }
   if (!profileId) { showToast("Select a client for this program"); return false; }
   const profile = loadProfiles().find((entry) => entry.id === profileId); if (!profile) { showToast("That client profile was not found"); return false; }
-  const weeks = Number(byId("marketTemplateWeeks").value) || item.weeks, days = Number(byId("marketTemplateDays").value) || item.days, minutes = Number(byId("marketTemplateMinutes").value) || item.minutes;
+  const weeks = programWeeksInRange(byId("marketTemplateWeeks").value, item.weeks), days = Number(byId("marketTemplateDays").value) || item.days, minutes = Number(byId("marketTemplateMinutes").value) || item.minutes;
   closeProgramTemplatePreview(); openPrograms(true); selectProgramProfile(profile.id);
+  /* The length came off the preview's own select, so a mode switch must not overwrite it. */
+  if (typeof programWeeksModeTouched !== "undefined") programWeeksModeTouched = true;
   byId("programGoal").value = item.goal;
   byId("programSecondaryGoal").value = "";
   byId("programStyle").value = item.trainingStyle;
   /* Never rewrites a deliberate pick: this line could only ever produce starter or progressive,
-     so applying a template silently destroyed a "3-week return rhythm" selection. */
-  if (typeof programModeChosen === "undefined" || !programModeChosen) byId("programMode").value = weeks === 3 ? "starter" : "progressive";
+     so applying a template silently destroyed a "3-week return rhythm" selection.
+     And because it could only produce those two, a RETURNER preset was impossible - any 3-week
+     template became "starter", which is a different programme for a different person. A template
+     may now say which mode it is, and the week-count guess is only the fallback for the older ones
+     that do not. */
+  if (typeof programModeChosen === "undefined" || !programModeChosen) byId("programMode").value = item.programMode || (weeks === 3 ? "starter" : "progressive");
   syncProgramMode(true);
   byId("programWeeks").value = String(weeks);
   // The select is capped to the client's tier, so a template asking for more days than
@@ -784,15 +846,34 @@ function loadMarketTemplateForClient() {
   byId("programMinutes").value = String(minutes);
   loadedProgramTemplate = { id:item.templateId || item.id,title:item.title,sessions:item.sessions,progression:item.progression };
   const context = byId("programTemplateContext");
-  if (context) { context.style.display = "block"; context.innerHTML = "<b>Template loaded:</b> " + escapeHtml(item.title) + ". The previewed structure is active when the selected day count matches the template. Client filters still control every generated exercise."; }
+  if (context) {
+    context.style.display = "block";
+    /* Was a standing sentence that said the structure applies "when the day count matches" and then
+       never said whether it did. This states the actual outcome for the day count now selected. */
+    const fit = item.sessions.length >= cappedDays
+      ? (item.sessions.length === cappedDays
+          ? "All " + cappedDays + " of its days will be used."
+          : "The first " + cappedDays + " of its " + item.sessions.length + " days will be used \u2014 this client's plan covers " + cappedDays + ".")
+      : "<b>Its day structure will NOT be used:</b> the template describes " + item.sessions.length + " days and the programme is " + cappedDays + ". The split will come from the goal and route instead.";
+    const locks = item.lockPatterns.length
+      ? " It holds " + item.lockPatterns.map((key) => EXERCISE_PATTERN_LABELS[key] || key).join(", ").toLowerCase() + " in place, so regeneration works around those lifts."
+      : "";
+    const scope = PROGRAM_TEMPLATE_SCOPE_LABELS[item.scope] || "";
+    context.innerHTML = "<b>Template loaded:</b> " + escapeHtml(item.title) + (scope ? " <span class=\"storage-note\">" + scope + "</span>" : "")
+      + ". " + fit + escapeHtml(locks) + " Client filters still control every generated exercise.";
+  }
   currentProgram = null;
   byId("programOutput").className = "empty-state";
   byId("programOutput").textContent = item.title + " is loaded for " + profile.name + ". Review the settings above, then build the personalized draft.";
   showToast("Template loaded for " + profile.name + " — review and build the draft");
   return true;
 }
-function installProgramTemplate(id) { if (!requireTrainerMutation("install program templates")) return null; const source = [...PROGRAM_MARKETPLACE,...loadMarketPrograms()].find((item) => item.id === id || item.templateId === id); if (!source) return null; const items = loadMarketPrograms(), canonicalId = source.templateId || source.id; if (items.some((item) => item.templateId === canonicalId || (!item.published && item.id === canonicalId))) { showToast("Template is already in the gym library"); return source; } const installed = { ...source,id:"installed-" + Date.now(),templateId:canonicalId,published:false,installedAt:new Date().toISOString() }; items.unshift(installed); if (!writeLocalArray(MARKET_PROGRAMS_KEY,items,500)) return null; renderAdvancedStudio(); showToast("Program template saved to the gym library"); return installed; }
-function publishLocalProgram() { if (!requireTrainerMutation("save organization program templates")) return null; const title = byId("marketTitle").value.trim(); if (!title) { showToast("Add a program title"); return null; } const item = { id:"market-" + Date.now(),title,author:currentGymBrand().name,weeks:Number(byId("marketWeeks").value) || 6,level:"Coach-defined",focus:byId("marketFocus").value.trim() || "General",desc:byId("marketDescription").value.trim(),published:true,createdAt:new Date().toISOString() }; const items = loadMarketPrograms(); items.unshift(item); if (!writeLocalArray(MARKET_PROGRAMS_KEY,items,500)) return null; renderAdvancedStudio(); showToast("Program saved to the organization template library"); return item; }
+function installProgramTemplate(id) { if (!requireTrainerMutation("install program templates")) return null; const source = allProgramTemplates().find((item) => item.id === id || item.templateId === id); if (!source) return null; const items = loadMarketPrograms(), canonicalId = source.templateId || source.id; if (items.some((item) => item.templateId === canonicalId || (!item.published && item.id === canonicalId))) { showToast("Template is already in the gym library"); return source; } const installed = { ...source,id:"installed-" + Date.now(),templateId:canonicalId,published:false,installedAt:new Date().toISOString() }; items.unshift(installed); if (!writeLocalArray(MARKET_PROGRAMS_KEY,items,500)) return null; renderAdvancedStudio(); showToast("Program template saved to the gym library"); return installed; }
+/* Was requireTrainerMutation, so any trainer at any branch could add a preset to that branch's
+   library and nobody else would ever see it had happened. The owner's call 2026-12-11: he publishes,
+   trainers use. Existing branch templates are untouched - this only gates new ones. */
+function publishLocalProgram() { if (!requireTrainerMutation("save organization program templates")) return null;
+  if (typeof isFit4LifeOwner === "function" && !isFit4LifeOwner()) { showToast("Only the owner can publish a program template. Build the program for the client instead, or ask the owner to add it as a preset."); return null; } const title = byId("marketTitle").value.trim(); if (!title) { showToast("Add a program title"); return null; } const item = { id:"market-" + Date.now(),title,author:currentGymBrand().name,weeks:Number(byId("marketWeeks").value) || 6,level:"Coach-defined",focus:byId("marketFocus").value.trim() || "General",desc:byId("marketDescription").value.trim(),published:true,createdAt:new Date().toISOString() }; const items = loadMarketPrograms(); items.unshift(item); if (!writeLocalArray(MARKET_PROGRAMS_KEY,items,500)) return null; renderAdvancedStudio(); showToast("Program saved to the organization template library"); return item; }
 function loadWearableConnections() { return loadLocalObject(WEARABLE_CONNECTIONS_KEY,{}); }
 function renderWearablesModule() { const connections = loadWearableConnections(), sources = ["Apple Health","Garmin","WHOOP","Fitbit","Oura","Polar"]; return '<div class="advanced-grid"><section class="advanced-card"><h3>Wearable connections</h3><p>Track which provider integrations the gym intends to activate.</p><div class="advanced-list">' + sources.map((source) => '<div class="advanced-list-item"><b>' + source + '</b><span>' + (connections[source] ? 'Connection requested · production credentials needed' : 'Not configured') + '</span><div class="tool-actions"><button class="small-btn" onclick="toggleWearableConnection(\'' + source + '\')">' + (connections[source] ? 'Remove request' : 'Request connection') + '</button></div></div>').join("") + '</div></section><section class="advanced-card"><h3>Import wearable data</h3><p>CSV or JSON import works now for date, resting HR, HRV, sleep, body mass, jump, sprint, RPE, minutes, and load.</p><div class="compact-field"><label for="wearableFile">Wearable export</label><input id="wearableFile" type="file" accept=".csv,.json,text/csv,application/json" onchange="handleWearableImport(this)"></div><div id="wearableImportStatus" class="advanced-output" style="margin-top:10px">Choose the client above before importing.</div><div class="capability-note">Direct background sync requires each provider’s OAuth flow, permissions, data-use review, refresh tokens, webhooks, and a secure hosted backend. “Request connection” does not claim a live OAuth connection.</div></section></div>'; }
 function toggleWearableConnection(source) { if (!requireTrainerMutation("configure wearable integrations")) return false; const data = loadWearableConnections(); if (data[source]) delete data[source]; else data[source] = { requestedAt:new Date().toISOString(),status:"credentials-needed" }; if (!writeLocalObject(WEARABLE_CONNECTIONS_KEY,data)) return false; renderAdvancedStudio(); return true; }
