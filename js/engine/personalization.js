@@ -177,7 +177,15 @@ const EXP_OPTIONS = [[1, "New — learning technique"], [2, "Intermediate — tr
 const TIME_OPTIONS = [[30, "30 min"], [45, "45 min"], [60, "60 min"], [90, "90 min"]];
 const ALL_ZONES = ["cardio", "platform", "rack", "crossfit", "dumbbell", "machine", "cable", "bodyweight", "band", "kettlebell", "household", "outdoor"];
 const ALL_INJURIES = [...BODY_AREA_LIMITATIONS,...LIFE_STAGE_LIMITATIONS,...MOVEMENT_RESTRICTIONS];
-const MUSCLE_LIST = ["chest", "back", "shoulders", "quads", "hamstrings", "glutes", "arms", "calves", "core"];
+/* Every muscle picker in the app reads this. It must stay in step with MUSCLE_LABELS in
+   session-engine.js, key for key and in the same order -- muscle-vocabulary.test.js pins that.
+   "shoulders" and "arms" stay on the list as group chips: one tap for all three delts or
+   both arm muscles, and nothing authored before the split is lost. */
+const MUSCLE_LIST = ["chest", "back", "shoulders", "frontdelt", "sidedelt", "reardelt", "quads", "hamstrings", "glutes", "arms", "biceps", "triceps", "calves", "core"];
+/* What the "Also works" picker offers. Specific muscles only: an assistance tag that
+   said "shoulders" would be the vagueness the split was meant to remove. Mirrors
+   MUSCLES in session-engine.js; muscle-vocabulary.test.js pins that. */
+const ASSIST_MUSCLE_LIST = ["chest", "back", "frontdelt", "sidedelt", "reardelt", "quads", "hamstrings", "glutes", "biceps", "triceps", "calves", "core"];
 const QUICK_REGIONS = [["push", "Push"], ["pull", "Pull"], ["legs", "Legs"], ["core", "Core"], ["full", "Full body"]];
 
 const CAUTION_TEXT = {

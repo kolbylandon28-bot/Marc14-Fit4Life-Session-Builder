@@ -27,7 +27,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="manifest" href="manifest.webmanifest?v=20261211-v234-rest-reviewed">
+<link rel="manifest" href="manifest.webmanifest?v=20261211-v242-completion-rates">
 <link rel="icon" href="theme-assets/oom-mark-512.png" type="image/png">
 <link rel="apple-touch-icon" href="theme-assets/oom-mark-512.png">
 <title>Of Our Making — Training Platform</title>
@@ -37,7 +37,7 @@
 (function(){var m="platform";try{var g=new URLSearchParams(location.search).get("gym");if(g&&String(g).trim())m="branch";}catch(_){}
 document.documentElement.setAttribute("data-gate-identity",m);})();
 </script>
-<link rel="stylesheet" href="styles.css?v=20261211-v234-rest-reviewed">
+<link rel="stylesheet" href="styles.css?v=20261211-v242-completion-rates">
 <style>
 .branch-switcher{position:relative;flex:0 0 auto}
 .branch-switcher-btn{display:inline-flex;align-items:center;gap:7px;max-width:210px;border:1px solid var(--line);background:var(--slate-2);color:var(--text-dim);border-radius:7px;padding:8px 10px;font:700 11px var(--display);letter-spacing:.06em;text-transform:uppercase;cursor:pointer;transition:border-color .16s ease,color .16s ease}
@@ -601,7 +601,7 @@ document.documentElement.setAttribute("data-gate-identity",m);})();
           <div class="compact-field"><label for="logLoad">Load</label><input id="logLoad" type="number" min="0" step="0.5" placeholder="225"></div>
           <div class="compact-field"><label for="logReps">Reps</label><input id="logReps" type="number" min="0" max="999" placeholder="5"></div>
           <div class="compact-field"><label for="logUnit">Unit</label><select id="logUnit"><option value="lb">lb</option><option value="kg">kg</option><option value="bodyweight">bodyweight</option><option value="session">session</option></select></div>
-          <div class="compact-field"><label for="logRpe">RPE</label><select id="logRpe"><option value="">Not recorded</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option></select></div>
+          <div class="compact-field"><label for="logRpe">RPE</label><select id="logRpe"><option value="">Not recorded</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option></select></div>
           <div class="compact-field wide"><label for="logNotes">Notes</label><input id="logNotes" type="text" placeholder="Technique, pain-free range, next-session target…"></div>
         </div>
         <div class="tool-actions"><button class="small-btn primary" onclick="saveManualProgress()">Save entry</button><button class="small-btn" onclick="exportProgress()">Export backup</button><button class="small-btn" onclick="byId('progressImport').click()">Restore backup</button><button class="small-btn danger" onclick="clearProgress()">Clear history</button><input id="progressImport" type="file" accept="application/json,.json" onchange="importProgressFile(this)" style="display:none"></div>
@@ -823,7 +823,8 @@ document.documentElement.setAttribute("data-gate-identity",m);})();
       <div class="compact-field"><label for="exerciseBankImpact">Impact / joint demand</label><select id="exerciseBankImpact"><option value="0">0 · Low</option><option value="1">1 · Moderate-low</option><option value="2">2 · Moderate-high</option><option value="3">3 · High</option></select></div>
       <div class="compact-field"><label for="exerciseBankCardio">Cardio machine</label><select id="exerciseBankCardio"><option value="">Not a cardio machine</option></select></div>
       <div class="compact-field"><label for="exerciseBankFinisherType">Finisher type</label><select id="exerciseBankFinisherType"><option value="pump">Muscle pump</option><option value="metcon">Metabolic</option><option value="core">Core</option></select></div>
-      <div class="compact-field"><label for="exerciseBankMuscles">Muscles trained</label><select id="exerciseBankMuscles" multiple></select></div>
+      <div class="compact-field"><label for="exerciseBankMuscles">Muscles trained</label><select id="exerciseBankMuscles" multiple></select><span class="storage-note">What you would program this movement FOR. The generator only offers it when a workout targets one of these.</span></div>
+      <div class="compact-field"><label for="exerciseBankAssists">Also works (assistance)</label><select id="exerciseBankAssists" multiple></select><span class="storage-note">Muscles it loads but is not programmed for — the triceps on a bench press. Shown to the client; never used to place the movement.</span></div>
       <div class="compact-field"><label for="exerciseBankAvoid">Block for reported limitations</label><select id="exerciseBankAvoid" multiple></select><span class="storage-note">Exercise-specific exclusions are enforced in every workout phase.</span></div>
       <div class="compact-field wide"><label for="exerciseBankDemands">Movement and position demands</label><select id="exerciseBankDemands" multiple></select><span class="storage-note">These power the universal limitation filter. Inferred suggestions are preselected; review and correct them.</span></div>
       <div class="compact-field"><label for="exerciseBankPreps">Warm-up prepares</label><select id="exerciseBankPreps" multiple><option value="general">General temperature</option><option value="upper">Upper body</option><option value="lower">Lower body</option><option value="push">Push</option><option value="pull">Pull</option></select></div>
@@ -1399,42 +1400,42 @@ document.documentElement.setAttribute("data-gate-identity",m);})();
   </div>
 </div>
 
-<script src="vendor/supabase-js-2.110.9.js?v=20261211-v234-rest-reviewed"></script>
-<script src="cloud-sync.js?v=20261211-v234-rest-reviewed"></script>
-<script src="js/engine/exercise-library.js?v=20261211-v234-rest-reviewed"></script>
-<script src="js/engine/session-engine.js?v=20261211-v234-rest-reviewed"></script>
-<script src="js/engine/programming-context.js?v=20261211-v234-rest-reviewed"></script>
-<script src="js/engine/session-builders.js?v=20261211-v234-rest-reviewed"></script>
-<script src="js/engine/personalization.js?v=20261211-v234-rest-reviewed"></script>
-<script src="js/engine/booking-import.js?v=20261211-v234-rest-reviewed"></script>
-<script src="js/app/navigation.js?v=20261211-v234-rest-reviewed"></script>
-<script src="js/app/program-app.js?v=20261211-v234-rest-reviewed"></script>
-<script src="js/app/forms.js?v=20261211-v234-rest-reviewed"></script>
-<script src="js/engine/generation.js?v=20261211-v234-rest-reviewed"></script>
-<script src="js/app/rendering.js?v=20261211-v234-rest-reviewed"></script>
-<script src="js/app/calculations-timers.js?v=20261211-v234-rest-reviewed"></script>
-<script src="js/engine/multiweek-programs.js?v=20261211-v234-rest-reviewed"></script>
-<script src="js/app/readiness-progress.js?v=20261211-v234-rest-reviewed"></script>
-<script src="js/app/client-consultation.js?v=20261211-v234-rest-reviewed"></script>
-<script src="js/trainer/client-phase-track.js?v=20261211-v234-rest-reviewed"></script>
-  <script src="js/trainer/trainer-hub.js?v=20261211-v234-rest-reviewed"></script>
-<script src="js/app/branch-identity.js?v=20261211-v234-rest-reviewed"></script>
-<script src="js/trainer/coaching-support.js?v=20261211-v234-rest-reviewed"></script>
-<script src="js/app/role-governance.js?v=20261211-v234-rest-reviewed"></script>
-<script src="js/app/action-calendar.js?v=20261211-v234-rest-reviewed"></script>
-<script src="js/app/workout-feedback-reports.js?v=20261211-v234-rest-reviewed"></script>
-<script src="js/app/booking-import-ui.js?v=20261211-v234-rest-reviewed"></script>
-<script src="js/app/trainer-audits.js?v=20261211-v234-rest-reviewed"></script>
-<script src="js/app/area-art.js?v=20261211-v234-rest-reviewed"></script>
-<script src="js/app/training-locations.js?v=20261211-v234-rest-reviewed"></script>
-<script src="js/app/branch-switcher.js?v=20261211-v234-rest-reviewed"></script>
-<script src="js/app/work-areas.js?v=20261211-v234-rest-reviewed"></script>
-<script src="js/app/area-tools.js?v=20261211-v234-rest-reviewed"></script>
-<script src="js/app/walkthrough.js?v=20261211-v234-rest-reviewed"></script>
-<script src="js/app/intro-video.js?v=20261211-v234-rest-reviewed"></script>
+<script src="vendor/supabase-js-2.110.9.js?v=20261211-v242-completion-rates"></script>
+<script src="cloud-sync.js?v=20261211-v242-completion-rates"></script>
+<script src="js/engine/exercise-library.js?v=20261211-v242-completion-rates"></script>
+<script src="js/engine/session-engine.js?v=20261211-v242-completion-rates"></script>
+<script src="js/engine/programming-context.js?v=20261211-v242-completion-rates"></script>
+<script src="js/engine/session-builders.js?v=20261211-v242-completion-rates"></script>
+<script src="js/engine/personalization.js?v=20261211-v242-completion-rates"></script>
+<script src="js/engine/booking-import.js?v=20261211-v242-completion-rates"></script>
+<script src="js/app/navigation.js?v=20261211-v242-completion-rates"></script>
+<script src="js/app/program-app.js?v=20261211-v242-completion-rates"></script>
+<script src="js/app/forms.js?v=20261211-v242-completion-rates"></script>
+<script src="js/engine/generation.js?v=20261211-v242-completion-rates"></script>
+<script src="js/app/rendering.js?v=20261211-v242-completion-rates"></script>
+<script src="js/app/calculations-timers.js?v=20261211-v242-completion-rates"></script>
+<script src="js/engine/multiweek-programs.js?v=20261211-v242-completion-rates"></script>
+<script src="js/app/readiness-progress.js?v=20261211-v242-completion-rates"></script>
+<script src="js/app/client-consultation.js?v=20261211-v242-completion-rates"></script>
+<script src="js/trainer/client-phase-track.js?v=20261211-v242-completion-rates"></script>
+  <script src="js/trainer/trainer-hub.js?v=20261211-v242-completion-rates"></script>
+<script src="js/app/branch-identity.js?v=20261211-v242-completion-rates"></script>
+<script src="js/trainer/coaching-support.js?v=20261211-v242-completion-rates"></script>
+<script src="js/app/role-governance.js?v=20261211-v242-completion-rates"></script>
+<script src="js/app/action-calendar.js?v=20261211-v242-completion-rates"></script>
+<script src="js/app/workout-feedback-reports.js?v=20261211-v242-completion-rates"></script>
+<script src="js/app/booking-import-ui.js?v=20261211-v242-completion-rates"></script>
+<script src="js/app/trainer-audits.js?v=20261211-v242-completion-rates"></script>
+<script src="js/app/area-art.js?v=20261211-v242-completion-rates"></script>
+<script src="js/app/training-locations.js?v=20261211-v242-completion-rates"></script>
+<script src="js/app/branch-switcher.js?v=20261211-v242-completion-rates"></script>
+<script src="js/app/work-areas.js?v=20261211-v242-completion-rates"></script>
+<script src="js/app/area-tools.js?v=20261211-v242-completion-rates"></script>
+<script src="js/app/walkthrough.js?v=20261211-v242-completion-rates"></script>
+<script src="js/app/intro-video.js?v=20261211-v242-completion-rates"></script>
 <!-- Last before init.js on purpose: the router has to be the outermost show() wrapper. -->
-<script src="js/trainer/week-planner.js?v=20261211-v234-rest-reviewed"></script>
-<script src="js/app/router.js?v=20261211-v234-rest-reviewed"></script>
-<script src="js/init.js?v=20261211-v234-rest-reviewed"></script>
+<script src="js/trainer/week-planner.js?v=20261211-v242-completion-rates"></script>
+<script src="js/app/router.js?v=20261211-v242-completion-rates"></script>
+<script src="js/init.js?v=20261211-v242-completion-rates"></script>
 </body>
 </html>

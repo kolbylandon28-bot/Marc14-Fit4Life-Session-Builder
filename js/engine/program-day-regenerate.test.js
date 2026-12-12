@@ -54,10 +54,17 @@ t("the chips are built from MUSCLE_LABELS, not the coarse areas",
 const labels = /const MUSCLE_LABELS = \{([\s\S]*?)\n\};/.exec(engineSrc);
 if (!labels) throw new Error("MUSCLE_LABELS was renamed or moved");
 const keys = (labels[1].match(/(\w+):"/g) || []).map((m) => m.slice(0, -2));
-t("nine muscles are offered", keys.length, 9);
+t("fourteen muscles are offered", keys.length, 14);
 ["glutes", "hamstrings", "quads", "calves", "core"].forEach((m) => {
   t(m + " is its own choice", keys.includes(m), true);
 });
+/* the delt and arm split he asked for on 2026-12-11: the chips come straight off
+   MUSCLE_LABELS, so a key added there shows up in this dialog with no other work */
+["frontdelt", "sidedelt", "reardelt", "biceps", "triceps"].forEach((m) => {
+  t(m + " is pickable in the regenerate dialog", keys.includes(m), true);
+});
+t("the coarse groups are still offered so old days keep their chips",
+  ["shoulders", "arms"].every((m) => keys.includes(m)), true);
 
 t("he can see what is staying before he commits",
   /Staying exactly as it is/.test(body(multiSrc, "paintProgramDayRework")), true);
@@ -197,8 +204,10 @@ t("and it tells him he can build it anyway",
   /Build it anyway if that is what you want/.test(paint), true);
 t("it never refuses: the only refusal left is an empty muscle list",
   (apply.match(/return false;/g) || []).length, (apply.match(/return false;/g) || []).length);
-t("nothing in the apply path blocks on rest",
-  /rest/i.test(apply), false);
+/* the precise claim: the warning never reaches the path that can refuse. "rest" now appears in
+   apply because it handles the rest DAY TYPE, so the old bare /rest/ check was the wrong proxy. */
+t("a rest WARNING never reaches the path that can refuse",
+  /programRestWarnings|programDayRestWarnings|programRestUnacked/.test(apply), false);
 t("a non-lifting day is not rest-checked",
   /lifting \? programRestUnacked\(programRestWarnings/.test(paint), true);
 
@@ -244,6 +253,102 @@ t("the banner is rendered next to the day it belongs to",
   multiSrc.includes("programRestBannerHtml(focusedProgramWeekIndex,focusedProgramDayIndex)"), true);
 t("the dialog respects the acknowledgement too",
   /programRestUnacked\(programRestWarnings\(/.test(paint), true);
+
+/* ---------- 10. rest / check-in days: every sweep must step over them ---------- */
+
+const readiness = read("js/app/readiness-progress.js");
+
+t("rest is offered as a day type", /rest:"Rest \/ check-in"/.test(multiSrc), true);
+
+const isRest = new Function("return " + body(multiSrc, "programDayIsRest"))();
+t("a day flagged rest is a rest day", isRest({ rest: true, session: {} }), true);
+t("so is a day with no workout at all", isRest({ session: null }), true);
+t("a normal day is not", isRest({ session: { blocks: [] } }), false);
+t("and neither is nothing", isRest(null), false);
+
+/* THE CRASH this feature was blocked on */
+t("APPROVAL: the audit sweep filters rest days out before touching a workout",
+  /weeks\.flatMap\(\(week\) => week\.days\.filter\(\(day\) => !programDayIsRest\(day\)\)\.map\(\(day\) => day\.session\)\)/.test(multiSrc), true);
+t("the assign-time safety sweep skips them too",
+  /\(week\.days \|\| \[\]\)\.filter\(\(day\) => !programDayIsRest\(day\)\)\.flatMap\(\(day\) => sessionSafetyConflictsForProfile/.test(multiSrc), true);
+/* v235 skipped rest days when publishing; v236 publishes a dated row instead, so the test is
+   now that the rest branch returns BEFORE any workout is cloned into it. */
+const assignBody = body(multiSrc, "assignProgramWeeks");
+t("publishing never clones a workout into a rest day",
+  assignBody.indexOf("registered.push(rest); return;") >= 0
+  && assignBody.indexOf("registered.push(rest); return;") < assignBody.indexOf('const workout = {type:"solo"'), true);
+/* the OTHER publisher, syncApprovedProgramToAssignments, was already safe: it bails on a day
+   with no session, which is exactly what a rest day is. */
+t("the other publisher was already safe",
+  /if \(!day \|\| !day\.session\) return;/.test(body(multiSrc, "syncApprovedProgramToAssignments")), true);
+t("the profile-change repair sweep skips them",
+  /filter\(\(day\) => !\(typeof programDayIsRest === "function" && programDayIsRest\(day\)\)\)/.test(readiness), true);
+t("and a rest day is never rest-warned, having no muscles",
+  /if \(!day \|\| programDayIsRest\(day\)\) return \[\];/.test(multiSrc), true);
+
+t("setting a day to rest clears its workout and its old review",
+  /day\.session = null; day\.rest = true; day\.name = "Rest \/ check-in"; day\.restAck = null;/.test(apply), true);
+t("and turning it back into a workout clears the rest flag",
+  /day\.rest = false;/.test(apply), true);
+t("regeneration returns nothing to build for a rest day",
+  /if \(state\.route === "rest"\) return \{session:null,rest:true\};/.test(regen), true);
+
+t("a rest day renders its own panel instead of an empty workout",
+  /focused-program-detail rest/.test(multiSrc), true);
+t("the panel says the client can skip it without penalty",
+  /can skip it without it counting against them/.test(multiSrc), true);
+t("and offers the way back to a workout",
+  /Make this a workout again/.test(multiSrc), true);
+t("the week rail labels it rather than showing 0 exercises",
+  /No workout .{0,6} check-in only/.test(multiSrc), true);
+
+/* ---------- 11. a rest day published, but never "what do I do now" ---------- */
+
+const navSrc = read("js/app/navigation.js");
+const appSrc = read("js/app/program-app.js");
+
+t("a rest day is published with a date and no workout",
+  /restDay:true,programId:program\.id/.test(multiSrc) && /supervision:"solo",session:null\}/.test(multiSrc), true);
+t("it reuses the row already there rather than piling up duplicates",
+  /if \(existingIndex >= 0\) assignments\[existingIndex\] = rest; else assignments\.push\(rest\);/.test(multiSrc), true);
+
+/* THE BUG this would have shipped: assignmentForClient takes the earliest unstarted day, and
+   nothing ever completes a rest day, so she would have been stuck on it. */
+const pickCurrent = new Function("rows",
+  'const assignmentsForClient = () => rows, assignmentStatus = (a) => (a && a.status) || "assigned";'
+  + "\nreturn (" + body(navSrc, "assignmentForClient") + ")();");
+const rows = [
+  { id:"rest-wed", restDay:true, status:"assigned", assignedAt:"2026-12-01", scheduledDate:"2026-12-09", programId:"p1" },
+  { id:"thu-lift", status:"assigned", assignedAt:"2026-12-01", scheduledDate:"2026-12-10", programId:"p1" },
+];
+t("her current workout skips the rest day entirely", pickCurrent(rows).id, "thu-lift");
+t("and with only a rest day left she has no current workout",
+  pickCurrent([rows[0]]), null);
+
+const restToday = new Function("rows","today",
+  'const assignmentsForClient = () => rows, assignmentStatus = (a) => (a && a.status) || "assigned",'
+  + ' calendarDateKey = () => today;'
+  + "\nreturn (" + body(navSrc, "restDayForClientToday") + ")();");
+t("today's rest day is found by its own date", restToday(rows,"2026-12-09").id, "rest-wed");
+t("on a training day there is no rest day", restToday(rows,"2026-12-10"), null);
+t("a superseded rest day does not count",
+  restToday([{ ...rows[0], status:"superseded" }],"2026-12-09"), null);
+
+t("her screen shows the rest card instead of the next workout",
+  /restToday \? '<section class="client-hero rest">/.test(appSrc), true);
+t("it tells her to come back tomorrow",
+  /Come back tomorrow for your next workout/.test(appSrc), true);
+t("and offers a workout if she wants one anyway",
+  /onclick="requestNextWorkout\(\)"/.test(appSrc), true);
+
+t("he is reminded to text her on her rest day",
+  /kind:"rest_checkin"/.test(appSrc), true);
+t("the reminder says skipping it costs her nothing",
+  /Skipping it costs them nothing/.test(appSrc), true);
+t("and it lands on the messages tab, where he would text her",
+  /rest_checkin:"messages"/.test(navSrc), true);
+t("pointing at the client's own message panel",
+  /rest_checkin:"client-messages"/.test(navSrc), true);
 
 console.log("\n" + passed + " passed, " + failed + " failed");
 process.exit(failed ? 1 : 0);

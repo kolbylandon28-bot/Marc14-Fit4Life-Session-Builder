@@ -515,7 +515,14 @@ function recommendedLoadFor(client, exercise, rx) {
 }
 function effortSelect(exerciseName, value) {
   const select = document.createElement("select"); select.setAttribute("aria-label",exerciseName + " effort");
-  [["","Optional"],[6,"Easy"],[7,"Moderate"],[8,"Hard"],[9,"Very hard"],[10,"Maximum \u00b7 nothing left"]].forEach(([optionValue,text]) => { const option = document.createElement("option"); option.value = optionValue; option.textContent = text; select.appendChild(option); });
+  /* 1-5 use recovery words, not weaker synonyms for "easy" -- those numbers are prescribed
+     for deloads, recovery and mobility, and any comparative under "Easy" reads as nonsense.
+     6-10 are his original words, unchanged: clients have logged against them. The number
+     leads every option so the ordering is carried by the digit, not by the adjective. */
+  [["","Optional"],[1,"1 \u00b7 Almost no effort"],[2,"2 \u00b7 Recovery pace"],[3,"3 \u00b7 Very light"],
+    [4,"4 \u00b7 Light"],[5,"5 \u00b7 Light but steady"],[6,"6 \u00b7 Easy"],[7,"7 \u00b7 Moderate"],
+    [8,"8 \u00b7 Hard"],[9,"9 \u00b7 Very hard"],[10,"10 \u00b7 Maximum \u00b7 nothing left"]]
+    .forEach(([optionValue,text]) => { const option = document.createElement("option"); option.value = optionValue; option.textContent = text; select.appendChild(option); });
   if (value != null) select.value = String(value); return select;
 }
 
@@ -949,7 +956,7 @@ function candidatesFor(session, block, currentEx) {
       cands = cands.filter((e) => e.finisher === true && e.ftype === "metcon");
     } else if (block.kind === "pump") {
       cands = cands.filter((e) => e.finisher === true && e.ftype === "pump"
-        && (!wantM.length || (e.fmuscles || []).some((m) => wantM.includes(m))));
+        && (!wantM.length || (e.fmuscles || []).some((m) => muscleMatches(m, wantM))));
     } else {
       cands = cands.filter((e) => (e.finisher === true && e.ftype === "core") || (e.region === "core" && !e.finisher));
     }

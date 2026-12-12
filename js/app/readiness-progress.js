@@ -1418,7 +1418,7 @@ function applyProfileImpactUpdates() {
   const profile = loadProfiles().find((item) => item.id === profileImpactState.profile.id) || profileImpactState.profile;
   const selected = [...byId("profileImpactItems").querySelectorAll('input[type="checkbox"]:checked')], problems = [], applied = [];
   if (selected.some((input) => input.dataset.impactKind === "current") && currentProgram) {
-    const repaired = currentProgram.weeks.flatMap((week) => (week.days || []).map((day) => ({day,result:repairSessionForProfile(day.session,profile)})));
+    const repaired = currentProgram.weeks.flatMap((week) => (week.days || []).filter((day) => !(typeof programDayIsRest === "function" && programDayIsRest(day))).map((day) => ({day,result:repairSessionForProfile(day.session,profile)})));
     const failed = repaired.filter((item) => !item.result.ok);
     if (failed.length) problems.push("Current program: " + failed.flatMap((item) => item.result.unresolved).slice(0,3).join(" · "));
     else {

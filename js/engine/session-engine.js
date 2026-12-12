@@ -1282,7 +1282,7 @@ function complementaryPrimaryPatterns(primary, targets) {
   };
   const patterns = map[primary.pattern] || [];
   return patterns.filter((pattern) => {
-    if (pattern === "v_push") return !targets.length || targets.includes("shoulders");
+    if (pattern === "v_push") return !targets.length || muscleMatches("shoulders", targets);
     return true;
   });
 }
@@ -1360,26 +1360,58 @@ function pickPrimaryAnchor(pool, patterns, used, rng, spec, emphasis, useStrateg
   const chosen = peers[seedIndex] || biased[0]; used.add(chosen.name); return chosen;
 }
 
-/* muscle groups + the quick-pick regions that expand into them */
-const MUSCLES = ["chest","back","shoulders","quads","hamstrings","glutes","arms","calves","core"];
+/* muscle groups + the quick-pick regions that expand into them.
+   MUSCLES is the FINE vocabulary the library is authored in. "shoulders" and "arms"
+   are not in it: they are groups (below), kept so every spec, saved programme and
+   trainer-authored bank entry written before the split still matches. */
+const MUSCLES = ["chest","back","frontdelt","sidedelt","reardelt","quads","hamstrings","glutes","biceps","triceps","calves","core"];
+/* A group stands for all of its members, in either direction: an exercise tagged
+   "frontdelt" answers a request for "shoulders", and a legacy exercise still tagged
+   "shoulders" answers a request for "frontdelt". */
+const MUSCLE_GROUPS = { shoulders:["frontdelt","sidedelt","reardelt"], arms:["biceps","triceps"] };
+const MUSCLE_GROUP_OF = { frontdelt:"shoulders", sidedelt:"shoulders", reardelt:"shoulders", biceps:"arms", triceps:"arms" };
 const REGION_MUSCLES = {
-  push: ["chest","shoulders","arms"],
-  pull: ["back","arms"],
+  push: ["chest","frontdelt","sidedelt","triceps"],
+  pull: ["back","reardelt","biceps"],
   legs: ["quads","hamstrings","glutes","calves"],
   core: ["core"],
   full: [...MUSCLES],
 };
 const MUSCLE_LABELS = {
-  chest:"Chest", back:"Back", shoulders:"Shoulders", quads:"Quads",
-  hamstrings:"Hamstrings", glutes:"Glutes", arms:"Arms", calves:"Calves", core:"Core",
+  chest:"Chest", back:"Back", shoulders:"Shoulders", frontdelt:"Front delt",
+  sidedelt:"Side delt", reardelt:"Rear delt", quads:"Quads",
+  hamstrings:"Hamstrings", glutes:"Glutes", arms:"Arms", biceps:"Biceps",
+  triceps:"Triceps", calves:"Calves", core:"Core",
 };
+
+/* Does one muscle tag answer this request? Equal keys match; so does a group against
+   any of its members, and a member against its group. */
+function muscleMatches(muscle, targets) {
+  if (!muscle || !targets || !targets.length) return false;
+  if (targets.includes(muscle)) return true;
+  const group = MUSCLE_GROUP_OF[muscle];
+  if (group && targets.includes(group)) return true;
+  const members = MUSCLE_GROUPS[muscle];
+  return Boolean(members && members.some((m) => targets.includes(m)));
+}
 
 /* does an exercise hit any of the targeted muscles? and how strongly (# of matches) */
 function muscleScore(ex, targets) {
   if (!targets || !targets.length) return 0;
   if (!ex.muscles) return 0;
   let s = 0;
-  ex.muscles.forEach((m) => { if (targets.includes(m)) s++; });
+  ex.muscles.forEach((m) => { if (muscleMatches(m, targets)) s++; });
+  return s;
+}
+
+/* ASSISTANCE, not target. `muscles` is what a movement is PROGRAMMED for; `assists`
+   is what it also loads. A bench press assists the triceps, a row assists the biceps.
+   assists NEVER opens the relevance gate below -- picking "triceps" must not hand the
+   trainer a bench press as the day's main lift -- it only breaks ties and shows in the UI. */
+function assistScore(ex, targets) {
+  if (!targets || !targets.length || !ex || !ex.assists) return 0;
+  let s = 0;
+  ex.assists.forEach((m) => { if (muscleMatches(m, targets)) s++; });
   return s;
 }
 
@@ -1405,9 +1437,13 @@ function primeMover(ex) {
 function purity(ex, targets) {
   const m = ex.muscles || [];
   if (!m.length || !targets || !targets.length) return 0;
-  const hits = m.filter((x) => targets.includes(x)).length;
+  const hits = m.filter((x) => muscleMatches(x, targets)).length;
   return hits / m.length;
 }
+
+/* Single-joint and near-single-joint families. A compound can bridge a session onto
+   the wrong pattern; these cannot. */
+const ACCESSORY_FAMILIES = ["biceps","triceps","shoulder_scapular","chest_isolation","lat_accessory","calf","knee_extension","hamstring_curl"];
 
 /* HARD GATE: is this exercise allowed in a working block given the targets?
    It isn't enough to merely touch a target muscle -- a push press touches glutes
@@ -1423,12 +1459,17 @@ function muscleAllowed(ex, targets) {
   // "arms" from dragging rows and pull-ups onto a chest/shoulders push day:
   // a row's prime mover is BACK, which isn't targeted.
   const pm = primeMover(ex);
-  if (pm && !targets.includes(pm)) {
+  if (pm && !muscleMatches(pm, targets)) {
     // Lower-body anchor lifts are intentionally allowed to bridge closely
     // related leg targets when at least half their work still serves the day.
     // Example: a dumbbell RDL remains a valid glute-focused hinge option even
     // if the trainer selected quads + glutes but did not also tap hamstrings.
-    if (!(isPrimaryAnchor(ex) && bodyArea(ex) === "lower" && purity(ex,targets) >= 0.5)) return false;
+    const lowerAnchor = isPrimaryAnchor(ex) && bodyArea(ex) === "lower" && purity(ex,targets) >= 0.5;
+    // Accessory families are single-joint or near it, so they cannot drag a day onto
+    // the wrong pattern the way a compound can -- purity alone is enough for them.
+    // This is what lets one face pull serve both a back day and a rear-delt day.
+    const accessory = ACCESSORY_FAMILIES.includes(ex.family) && purity(ex,targets) >= 0.5;
+    if (!lowerAnchor && !accessory) return false;
   }
   // and the majority of its work should be on-target
   return purity(ex, targets) >= 0.5;
@@ -1471,7 +1512,7 @@ function coherenceScore(ex, emphasis) {
 function bodyArea(ex) {
   const m = ex.muscles || [];
   const lower = ["quads", "hamstrings", "glutes", "calves"];
-  const upper = ["chest", "back", "shoulders", "arms"];
+  const upper = ["chest", "back", "shoulders", "frontdelt", "sidedelt", "reardelt", "arms", "biceps", "triceps"];
   const hasLower = m.some((x) => lower.includes(x));
   const hasUpper = m.some((x) => upper.includes(x));
   if (hasLower && !hasUpper) return "lower";
@@ -1493,8 +1534,8 @@ function pushPull(ex) {
    chest/shoulders -> push. back -> pull. arms alone is ambiguous (allow both). */
 function targetPushPull(targets) {
   if (!targets || !targets.length) return null;
-  const pushMuscles = targets.filter((m) => ["chest", "shoulders"].includes(m)).length;
-  const pullMuscles = targets.filter((m) => ["back"].includes(m)).length;
+  const pushMuscles = targets.filter((m) => ["chest", "shoulders", "frontdelt", "sidedelt", "triceps"].includes(m)).length;
+  const pullMuscles = targets.filter((m) => ["back", "reardelt", "biceps"].includes(m)).length;
   if (pushMuscles && !pullMuscles) return "push";
   if (pullMuscles && !pushMuscles) return "pull";
   return null;   // both, or arms-only: no lock
@@ -1503,7 +1544,7 @@ function targetPushPull(targets) {
 function targetArea(targets) {
   if (!targets || !targets.length) return null;
   const lower = ["quads", "hamstrings", "glutes", "calves"];
-  const upper = ["chest", "back", "shoulders", "arms"];
+  const upper = ["chest", "back", "shoulders", "frontdelt", "sidedelt", "reardelt", "arms", "biceps", "triceps"];
   const allLower = targets.every((m) => lower.includes(m) || m === "core");
   const allUpper = targets.every((m) => upper.includes(m) || m === "core");
   if (allLower && !allUpper) return "lower";
@@ -1873,7 +1914,9 @@ function biasSort(list, targets, rng, experience, emphasis) {
     // 5. final tiebreak: richer coverage of targets
     const mA = hasTargets ? muscleScore(a, targets) : 0;
     const mB = hasTargets ? muscleScore(b, targets) : 0;
-    return mB - mA;
+    if (mA !== mB) return mB - mA;
+    // 6. dead heat: prefer the one that at least ASSISTS a targeted muscle.
+    return (hasTargets ? assistScore(b, targets) : 0) - (hasTargets ? assistScore(a, targets) : 0);
   });
 }
 
@@ -1893,27 +1936,33 @@ function variedTop(options, rng, targets, experience) {
   return peers[Math.floor(rng() * peers.length)] || top;
 }
 
+/* A modifier variant ("Incline dumbbell curl 21s") carries a different NAME for the same
+   movement, so marking one used never blocked the other. Invisible while every muscle
+   choice was broad; on a narrow day (biceps, side delt) it put the same curl in the pump
+   block AND the finisher. The pickers below treat a variant and its base as one movement. */
+function alreadyUsed(used, ex) { return used.has(ex.name) || Boolean(ex.baseName && used.has(ex.baseName)); }
+function markUsed(used, ex) { used.add(ex.name); if (ex.baseName) used.add(ex.baseName); }
 function pickByPattern(pool, patterns, used, rng, targets, experience, emphasis) {
   for (const p of patterns) {
-    let cands = pool.filter((e) => e.pattern === p && !used.has(e.name));
+    let cands = pool.filter((e) => e.pattern === p && !alreadyUsed(used, e));
     if (targets && targets.length) {
       const gated = cands.filter((e) => muscleAllowed(e, targets));
       if (gated.length) cands = gated;
     }
     const options = biasSort(cands, targets, rng, experience, emphasis);
-    if (options.length) { const chosen = variedTop(options, rng, targets, experience); used.add(chosen.name); return chosen; }
+    if (options.length) { const chosen = variedTop(options, rng, targets, experience); markUsed(used, chosen); return chosen; }
   }
   return null;
 }
 function pickByRegion(pool, region, used, rng, excludePatterns, targets, experience, emphasis) {
-  let options = pool.filter((e) => e.region === region && !used.has(e.name));
+  let options = pool.filter((e) => e.region === region && !alreadyUsed(used, e));
   if (excludePatterns) options = options.filter((e) => !excludePatterns.includes(e.pattern));
   if (targets && targets.length) {
     const gated = options.filter((e) => muscleAllowed(e, targets));
     if (gated.length) options = gated;
   }
   options = biasSort(options, targets, rng, experience, emphasis);
-  if (options.length) { const chosen = variedTop(options, rng, targets, experience); used.add(chosen.name); return chosen; }
+  if (options.length) { const chosen = variedTop(options, rng, targets, experience); markUsed(used, chosen); return chosen; }
   return null;
 }
 /* pickAny applies the HARD muscle gate for working blocks.
@@ -1921,14 +1970,14 @@ function pickByRegion(pool, region, used, rng, excludePatterns, targets, experie
    conditioning, warmup) so a leg-day core piece is still allowed. */
 function pickAny(pool, filterFn, used, rng, targets, experience, emphasis, gate) {
   const useGate = gate !== false;
-  let cands = pool.filter((e) => filterFn(e) && !used.has(e.name));
+  let cands = pool.filter((e) => filterFn(e) && !alreadyUsed(used, e));
   if (useGate && targets && targets.length) {
     const gated = cands.filter((e) => muscleAllowed(e, targets));
     if (gated.length) cands = gated;          // strict: only on-target movements
     else return null;                          // nothing relevant -> add nothing
   }
   const options = biasSort(cands, targets, rng, experience, emphasis);
-  if (options.length) { const chosen = variedTop(options, rng, targets, experience); used.add(chosen.name); return chosen; }
+  if (options.length) { const chosen = variedTop(options, rng, targets, experience); markUsed(used, chosen); return chosen; }
   return null;
 }
 
@@ -2293,7 +2342,7 @@ function buildBlocks(spec, fullPool, rng, slotBudget) {
           const fm = e.fmuscles || [];
           if (e.ftype === "metcon") return true;                 // metcon suits any day
           if (!wantMuscles.length) return true;
-          if (!fm.some((m) => wantMuscles.includes(m))) return false;
+          if (!fm.some((m) => muscleMatches(m, wantMuscles))) return false;
           if (ppF && pushPull(e) && pushPull(e) !== ppF) return false;
           if (areaF && bodyArea(e) !== areaF && bodyArea(e) !== "mixed" && bodyArea(e) !== "core") return false;
           return true;
@@ -2391,14 +2440,21 @@ function buildBlocks(spec, fullPool, rng, slotBudget) {
       const goalTopUp = {
         fatloss:      { block:conditioningBlock, title:"Optional cardio finish", test:(e) => e.pattern === "conditioning" && e.impact <= 2 },
         conditioning: { block:conditioningBlock, title:"Conditioning finish",    test:(e) => e.pattern === "conditioning" && e.impact <= 2 },
-        hypertrophy:  { block:isoBlock,          title:"Pump work",              test:(e) => ISO_NAMES.includes(e.name) || e.region === "push" || e.region === "pull" },
+        /* gated: this one is resistance work on the muscles he asked for, unlike the
+           conditioning / mobility / trunk top-ups below, which are deliberately free of
+           the muscle gate. It ran ungated until 2026-12-11 and nobody saw it, because
+           every muscle choice was broad enough to fill the pump block first. A narrow
+           pick does not: ask for biceps and the ungated top-up handed back a pec deck. */
+        hypertrophy:  { block:isoBlock,          title:"Pump work", gated:true,  test:(e) => ISO_NAMES.includes(e.name) || e.region === "push" || e.region === "pull" },
         recovery:     { block:mobilityBlock,     title:"Mobility finish",        test:(e) => e.pattern === "mobility" && e.impact === 0 },
         athletic:     { block:coreBlock,         title:"Trunk support",          test:(e) => ["core","rotation","carry"].includes(e.pattern) && e.impact <= 1 },
         strength:     { block:coreBlock,         title:"Trunk support",          test:(e) => ["core","rotation","carry"].includes(e.pattern) && e.impact <= 1 },
         general:      { block:coreBlock,         title:"Trunk support",          test:(e) => ["core","rotation","carry"].includes(e.pattern) && e.impact <= 1 },
       }[spec.goal] || { block:coreBlock, title:"Trunk support", test:(e) => ["core","rotation","carry"].includes(e.pattern) && e.impact <= 1 };
       if (!goalTopUp.block.items.length) {
-        const pick = pickAny(pool,goalTopUp.test,used,rng,[],xp,null,false);
+        const pick = goalTopUp.gated && targets.length
+          ? pickAny(pool,goalTopUp.test,used,rng,targets,xp,null)
+          : pickAny(pool,goalTopUp.test,used,rng,[],xp,null,false);
         if (pick) { goalTopUp.block.items.push(pick); goalTopUp.block.title = goalTopUp.title; slots--; continue; }
       }
       // Trunk work remains the fallback: better a useful block than an unused slot.

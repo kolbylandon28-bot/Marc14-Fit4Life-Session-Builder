@@ -302,7 +302,7 @@ function trainerAnalysisData(client,ownerProfile) {
   const evidenceDetail = recentWorkouts.length + " reviewed workout" + (recentWorkouts.length === 1 ? "" : "s") + " · " + recentSets.length + " included strength set" + (recentSets.length === 1 ? "" : "s") + " · " + comparableExercises + " comparable exercise" + (comparableExercises === 1 ? "" : "s") + " in the last 6 weeks";
   const strengthProgress = averageTrend == null ? 0 : clampScore(50 + averageTrend * 5);
   const regionDefinitions = [
-    { key: "upper", label: "Upper body", muscles: ["chest", "back", "shoulders", "arms"] },
+    { key: "upper", label: "Upper body", muscles: ["chest", "back", "shoulders", "frontdelt", "sidedelt", "reardelt", "arms", "biceps", "triceps"] },
     { key: "lower", label: "Lower body", muscles: ["quads", "hamstrings", "glutes", "calves"] },
     { key: "core", label: "Core & engine", muscles: ["core"] },
   ];
@@ -375,9 +375,12 @@ function resetTrainerSummaryFilters() {
   trainerSummaryState = newTrainerSummaryState(); trainerSummaryState.tab = tab; trainerSummaryState.view = view; trainerSummaryState.inbodyFocus = inbodyFocus; renderTrainerAnalysis(selectedTrainerClient);
 }
 function normalizeTrainerSummaryTab(tab) {
-  const aliases = {coaching:"overview",program:"workouts",history:"workouts",strength:"progress",assessments:"details",safety:"details",inbody:"progress",nutrition:"details",notes:"details",documents:"details"};
+  /* "program" used to be folded into "workouts", and trainerProgramTab lost its only caller
+     with it: the weeks, the days, what is assigned and the version history were all still
+     being built and then thrown away. It is a tab again. */
+  const aliases = {coaching:"overview",history:"workouts",strength:"progress",assessments:"details",safety:"details",inbody:"progress",nutrition:"details",notes:"details",documents:"details"};
   const normalized = aliases[tab] || tab;
-  return ["overview","workouts","progress","checkins","messages","details"].includes(normalized) ? normalized : "overview";
+  return ["overview","program","workouts","progress","checkins","messages","details"].includes(normalized) ? normalized : "overview";
 }
 function setTrainerSummaryTab(tab) { if (normalizeTrainerSummaryTab(tab) !== "progress") trainerSummaryState.inbodyFocus = false; trainerSummaryState.tab = normalizeTrainerSummaryTab(tab); renderTrainerAnalysis(selectedTrainerClient); }
 function setTrainerSummaryView(view) { trainerSummaryState.view = view; renderTrainerAnalysis(selectedTrainerClient); }
@@ -568,14 +571,31 @@ function trainerProgramTab(profile) {
   const programAssignments = allAssignments.filter((item) => item.programId === program.id), schedule = (program.weeks || []).map((week) => {
     const days = (week.days || []).map((day,index) => {
       const item = programAssignments.find((candidate) => Number(candidate.programWeek) === Number(week.number) && Number(candidate.programDay) === index + 1), exercises = clientSessionExercises(day.session).map((entry) => entry.exercise.name);
-      return '<div class="trainer-program-day"><div><b>Day ' + (index + 1) + ' · ' + escapeHtml(day.name) + '</b><span>' + escapeHtml(exercises.slice(0,5).join(' · ')) + (exercises.length > 5 ? ' +' + (exercises.length - 5) + ' more' : '') + '</span></div><span class="assignment-pill ' + (item ? assignmentStatus(item) : '') + '">' + escapeHtml(item ? assignmentStatusLabel(item) : 'Not assigned') + '</span><span>' + escapeHtml(item && item.scheduledDate ? new Date(item.scheduledDate + 'T12:00:00').toLocaleDateString() : 'No date') + '</span></div>';
+      const open = item ? ' clickable" role="button" tabindex="0" title="Open this workout"'
+        + ' onclick="openCalendarEventEditor(\'assignment:' + item.id + '\',\'' + (item.scheduledDate || '') + '\',\'workout\')"'
+        + ' onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();this.click()}"' : '"';
+      return '<div class="trainer-program-day' + open + '><div><b>Day ' + (index + 1) + ' · ' + escapeHtml(day.name) + '</b><span>' + escapeHtml(exercises.slice(0,5).join(' · ')) + (exercises.length > 5 ? ' +' + (exercises.length - 5) + ' more' : '') + '</span></div><span class="assignment-pill ' + (item ? assignmentStatus(item) : '') + '">' + escapeHtml(item ? assignmentStatusLabel(item) : 'Not assigned') + '</span><span>' + escapeHtml(item && item.scheduledDate ? new Date(item.scheduledDate + 'T12:00:00').toLocaleDateString() : 'No date') + '</span></div>';
     }).join("");
     return '<details class="trainer-program-week" ' + (Number(week.number) === 1 ? 'open' : '') + '><summary>Week ' + week.number + ' · ' + escapeHtml(week.phase && week.phase.name || 'Training') + '</summary><div class="trainer-program-days">' + days + '</div></details>';
   }).join("");
+  /* Lead-in days sit on week 0, in front of the programme. They are copies of week 1's same
+     weekday, published when the start date falls partway through a week. Shown here because
+     he is the one who set the start date and needs to see what it actually produced. */
+  const leadInRows = programAssignments.filter((item) => Number(item.programWeek) === 0)
+    .sort((a,b) => String(a.scheduledDate || '').localeCompare(String(b.scheduledDate || '')));
+  const leadInBlock = leadInRows.length ? '<details class="trainer-program-week" open><summary>Lead-in \u00b7 '
+    + leadInRows.length + ' day' + (leadInRows.length === 1 ? '' : 's') + ' before week 1</summary><div class="trainer-program-days">'
+    + leadInRows.map((item) => '<div class="trainer-program-day clickable" role="button" tabindex="0" title="Open this workout"'
+      + ' onclick="openCalendarEventEditor(\'assignment:' + item.id + '\',\'' + (item.scheduledDate || '') + '\',\'workout\')"'
+      + ' onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();this.click()}">'
+      + '<div><b>' + escapeHtml(item.programDayName || 'Lead-in workout') + '</b><span>Copied from week 1 so she can train before the program starts</span></div>'
+      + '<span class="assignment-pill ' + assignmentStatus(item) + '">' + escapeHtml(assignmentStatusLabel(item)) + '</span>'
+      + '<span>' + escapeHtml(item.scheduledDate ? new Date(item.scheduledDate + 'T12:00:00').toLocaleDateString() : 'No date') + '</span></div>').join('')
+    + '</div></details>' : '';
   const recentSets = trainerEntriesFor(profile.name,profile).filter((entry) => entry.type === "set").slice(0,12), loads = recentSets.map((entry) => '<div class="analysis-history-item"><b>' + escapeHtml(entry.label) + '</b><span>' + new Date(entry.date).toLocaleDateString() + ' · ' + escapeHtml(entry.value || 'Completed') + (entry.data && entry.data.rpe != null ? ' · RPE ' + escapeHtml(entry.data.rpe) : '') + '</span></div>').join("");
   const versions = (program.versions || []).slice(0,20), versionRows = versions.map((revision) => '<div class="analysis-history-item"><div><b>Version ' + Number(revision.version || 1) + ' · ' + escapeHtml(revision.reason || 'Previous program') + '</b><span>' + new Date(revision.savedAt).toLocaleString() + ' · ' + escapeHtml(revision.savedBy || 'Trainer') + '</span></div><button class="small-btn" onclick="restoreProgramVersion(\'' + escapeHtml(program.id) + '\',\'' + escapeHtml(revision.id) + '\')">Restore as draft</button></div>').join("");
   const versionHistory = '<details class="formal-review-box" style="margin-top:14px"><summary>Program version history · current version ' + Number(program.versionNumber || 1) + '</summary><p>Restoring never changes a client’s live assignment immediately. It opens the older plan as a new draft that must pass review, approval, and publishing again.</p><div class="analysis-history">' + (versionRows || '<div class="empty-state">No earlier versions yet. The first prior version appears after a coach saves a real program change.</div>') + '</div></details>';
-  return '<section class="analysis-panel"><h4 class="analysis-section-title">Current assigned program</h4><div class="analysis-history-item"><b>' + escapeHtml((program.setup.goals || []).map((goal) => GOALS[goal] ? GOALS[goal].label : goal).join(' + ')) + '</b><span>' + program.weeks.length + ' weeks · ' + program.setup.days + ' days/week · version ' + Number(program.versionNumber || 1) + ' · ' + escapeHtml(program.lifecycle || 'approved') + ' · saved ' + new Date(program.savedAt || program.createdAt).toLocaleDateString() + '</span></div><div class="analysis-history-item"><b>Next executable workout</b><span>' + escapeHtml(assignment ? assignmentStatusLabel(assignment) + (assignment.scheduledDate ? ' · ' + new Date(assignment.scheduledDate + 'T12:00:00').toLocaleDateString() : '') : 'No workout assigned') + '</span></div><div class="trainer-program-schedule">' + schedule + '</div><div class="tool-actions"><button class="small-btn primary" onclick="openSelectedClientProgram()">Edit current program</button><button class="small-btn" onclick="setTrainerSummaryTab(\'workouts\')">Open full workout history</button><button class="small-btn" onclick="openAdvancedForClient(\'' + escapeHtml(profile.id) + '\',\'templates\')">Open template library</button></div>' + versionHistory + '</section><section class="analysis-panel" style="margin-top:14px"><h4 class="analysis-section-title">Recent weights & reps</h4><p style="font-size:9px;color:var(--text-faint);margin:4px 0 10px">Latest logged working sets are visible here; open Workouts for every set grouped by day.</p><div class="analysis-history">' + (loads || '<div class="empty-state">No weights or reps logged yet.</div>') + '</div></section>';
+  return '<section class="analysis-panel"><h4 class="analysis-section-title">Current assigned program</h4><div class="analysis-history-item"><b>' + escapeHtml((program.setup.goals || []).map((goal) => GOALS[goal] ? GOALS[goal].label : goal).join(' + ')) + '</b><span>' + program.weeks.length + ' weeks · ' + program.setup.days + ' days/week · version ' + Number(program.versionNumber || 1) + ' · ' + escapeHtml(program.lifecycle || 'approved') + ' · saved ' + new Date(program.savedAt || program.createdAt).toLocaleDateString() + '</span></div><div class="analysis-history-item"><b>Next executable workout</b><span>' + escapeHtml(assignment ? assignmentStatusLabel(assignment) + (assignment.scheduledDate ? ' · ' + new Date(assignment.scheduledDate + 'T12:00:00').toLocaleDateString() : '') : 'No workout assigned') + '</span></div><div class="trainer-program-schedule">' + leadInBlock + schedule + '</div><div class="tool-actions"><button class="small-btn primary" onclick="openSelectedClientProgram()">Edit current program</button><button class="small-btn" onclick="setTrainerSummaryTab(\'workouts\')">Open full workout history</button><button class="small-btn" onclick="openAdvancedForClient(\'' + escapeHtml(profile.id) + '\',\'templates\')">Open template library</button></div>' + versionHistory + '</section><section class="analysis-panel" style="margin-top:14px"><h4 class="analysis-section-title">Recent weights & reps</h4><p style="font-size:9px;color:var(--text-faint);margin:4px 0 10px">Latest logged working sets are visible here; open Workouts for every set grouped by day.</p><div class="analysis-history">' + (loads || '<div class="empty-state">No weights or reps logged yet.</div>') + '</div></section>';
 }
 function clientCheckInTypeLabel(item) {
   // Retired feature, but historical submissions keep their label so old records read correctly.
@@ -685,12 +705,13 @@ function renderTrainerAnalysis(client) {
   const analysis = trainerAnalysisData(client), profile = analysis.profile, filtered = filteredTrainerSummary(analysis);
   const goalLabels = analysis.goals.map((goal) => GOALS[goal] ? GOALS[goal].label : goal).join(" + ");
   trainerSummaryState.tab = normalizeTrainerSummaryTab(trainerSummaryState.tab);
-  const tabs = [["overview","Overview"],["workouts","Workouts"],["progress","Progress"],["checkins","Check-ins"],["messages","Messages"],["details","Client details"]];
+  const tabs = [["overview","Overview"],["program","Program"],["workouts","Workouts"],["progress","Progress"],["checkins","Check-ins"],["messages","Messages"],["details","Client details"]];
   // Above the tabs, not inside one: a client training right now is the most time-sensitive
   // thing on this page, and it was behind "Client details", which nobody opens mid-session.
   const liveNow = liveWorkoutCardHtml(profile);
   let content = trainerClientOverviewContent(analysis,filtered);
-  if (trainerSummaryState.tab === "workouts") content = trainerFilterDrawer(analysis,filtered) + clientPastWorkoutsHtml(profile) + summaryHistoryContent(filtered);
+  if (trainerSummaryState.tab === "program") content = trainerProgramTab(profile);
+  else if (trainerSummaryState.tab === "workouts") content = trainerFilterDrawer(analysis,filtered) + clientPastWorkoutsHtml(profile) + summaryHistoryContent(filtered);
   else if (trainerSummaryState.tab === "progress") content = trainerFilterDrawer(analysis,filtered) + trainerProgressReceiptsHtml(profile) + summaryStrengthContent(filtered) + '<details class="formal-review-box"><summary>Body composition &amp; InBody progress</summary>' + renderInBodyContent(analysis) + '</details>';
   else if (trainerSummaryState.tab === "checkins") content = trainerCheckInsTab(profile);
   else if (trainerSummaryState.tab === "messages") content = trainerMessagesTab(profile);

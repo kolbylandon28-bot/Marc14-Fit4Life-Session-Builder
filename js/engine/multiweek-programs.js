@@ -205,13 +205,13 @@ function programSplit(days) {
   const splits = {
     /* Empty targets made balanceScore return 0 for every candidate, so nothing steered the
        selection and a "Full body" day could finish with no chest, back or arms at all. */
-    1: [{ name: "Full body", muscles: ["chest", "back", "shoulders", "quads", "glutes", "hamstrings"] }],
-    2: [{ name: "Full body A", muscles: ["chest", "back", "quads", "glutes", "shoulders"] },
-        { name: "Full body B", muscles: ["back", "chest", "hamstrings", "glutes", "arms"] }],
-    3: [{ name: "Push", muscles: ["chest", "shoulders", "arms"] }, { name: "Pull", muscles: ["back", "arms"] }, { name: "Legs", muscles: ["quads", "glutes", "hamstrings", "calves"] }],
-    4: [{ name: "Upper push", muscles: ["chest", "shoulders", "arms"] }, { name: "Lower · squat", muscles: ["quads", "glutes"] }, { name: "Upper pull", muscles: ["back", "arms"] }, { name: "Lower · hinge", muscles: ["hamstrings", "glutes"] }],
-    5: [{ name: "Push", muscles: ["chest", "shoulders", "arms"] }, { name: "Pull", muscles: ["back", "arms"] }, { name: "Legs", muscles: ["quads", "glutes", "hamstrings", "calves"] }, { name: "Upper", muscles: ["chest", "back", "shoulders"] }, { name: "Posterior", muscles: ["hamstrings", "glutes", "back"] }],
-    6: [{ name: "Push A", muscles: ["chest", "shoulders", "arms"] }, { name: "Pull A", muscles: ["back", "arms"] }, { name: "Legs A", muscles: ["quads", "glutes"] }, { name: "Push B", muscles: ["shoulders", "chest", "arms"] }, { name: "Pull B", muscles: ["back", "arms"] }, { name: "Legs B", muscles: ["hamstrings", "glutes", "calves"] }]
+    1: [{ name: "Full body", muscles: ["chest", "back", "frontdelt", "sidedelt", "quads", "glutes", "hamstrings"] }],
+    2: [{ name: "Full body A", muscles: ["chest", "back", "quads", "glutes", "frontdelt", "sidedelt"] },
+        { name: "Full body B", muscles: ["back", "chest", "hamstrings", "glutes", "biceps", "triceps"] }],
+    3: [{ name: "Push", muscles: ["chest", "frontdelt", "sidedelt", "triceps"] }, { name: "Pull", muscles: ["back", "reardelt", "biceps"] }, { name: "Legs", muscles: ["quads", "glutes", "hamstrings", "calves"] }],
+    4: [{ name: "Upper push", muscles: ["chest", "frontdelt", "sidedelt", "triceps"] }, { name: "Lower · squat", muscles: ["quads", "glutes"] }, { name: "Upper pull", muscles: ["back", "reardelt", "biceps"] }, { name: "Lower · hinge", muscles: ["hamstrings", "glutes"] }],
+    5: [{ name: "Push", muscles: ["chest", "frontdelt", "sidedelt", "triceps"] }, { name: "Pull", muscles: ["back", "reardelt", "biceps"] }, { name: "Legs", muscles: ["quads", "glutes", "hamstrings", "calves"] }, { name: "Upper", muscles: ["chest", "back", "frontdelt", "sidedelt"] }, { name: "Posterior", muscles: ["hamstrings", "glutes", "back"] }],
+    6: [{ name: "Push A", muscles: ["chest", "frontdelt", "sidedelt", "triceps"] }, { name: "Pull A", muscles: ["back", "reardelt", "biceps"] }, { name: "Legs A", muscles: ["quads", "glutes"] }, { name: "Push B", muscles: ["frontdelt", "sidedelt", "chest", "triceps"] }, { name: "Pull B", muscles: ["back", "reardelt", "biceps"] }, { name: "Legs B", muscles: ["hamstrings", "glutes", "calves"] }]
   };
   return splits[days] || splits[3];
 }
@@ -969,15 +969,15 @@ const PROGRAM_REWORK_AREAS = {
   legs:{label:"Legs",muscles:["quads","hamstrings","glutes","calves"]},
   chest:{label:"Chest",muscles:["chest"]},
   back:{label:"Back",muscles:["back"]},
-  shoulders:{label:"Shoulders",muscles:["shoulders"]},
-  arms:{label:"Arms",muscles:["arms"]},
+  shoulders:{label:"Shoulders",muscles:["shoulders","frontdelt","sidedelt","reardelt"]},
+  arms:{label:"Arms",muscles:["arms","biceps","triceps"]},
   core:{label:"Core / abs",muscles:["core"]},
   conditioning:{label:"Conditioning",muscles:[]},
 };
 /* Per-day route. trainingStyle already lives on each session's spec, not on the programme, so a
    single day can be cardio or mobility without touching the other days. */
 const PROGRAM_REWORK_ROUTES = Object.freeze({
-  resistance:"Lifting", cardio:"Cardio", mobility:"Mobility",
+  resistance:"Lifting", cardio:"Cardio", mobility:"Mobility", rest:"Rest / check-in",
 });
 let programDayReworkState = {weekIndex:0,dayIndex:0,keep:[],exclude:[],add:[],muscles:[],route:"resistance"};
 function programReworkAreaMatches(exercise,area) {
@@ -1080,6 +1080,10 @@ function programRestWarningText(warnings) {
    the day, so editing the day later surfaces the NEW clash instead of hiding it under an old
    dismissal. Dismissing is an acknowledgement, not a programme change: it does not re-open the
    draft, and it rides along the next time the programme is saved or approved. */
+/* A rest / check-in day carries no workout at all. Every sweep over a programme's days has to
+   step over it: the approval audit would have thrown on the null, and auditWorkout would have
+   failed it for being empty, refusing approval of the whole block. */
+function programDayIsRest(day) { return Boolean(day && (day.rest || !day.session)); }
 function programRestAckedMuscles(day) {
   return new Set(((day && day.restAck && day.restAck.muscles) || []).map(String));
 }
@@ -1091,7 +1095,7 @@ function programRestUnacked(warnings,day) {
 function programDayRestWarnings(weekIndex,dayIndex) {
   const week = currentProgram && currentProgram.weeks[weekIndex];
   const day = week && week.days[dayIndex];
-  if (!day || !day.session) return [];
+  if (!day || programDayIsRest(day)) return [];
   const muscles = (day.session.spec && day.session.spec.muscles) || [];
   return programRestUnacked(programRestWarnings(week.days,programReworkTrainingDays(),dayIndex,muscles),day);
 }
@@ -1166,6 +1170,7 @@ function regenerateProgramSessionByAreas(oldSession,phase,state,seed) {
   const targetMuscles = programReworkTargetMuscles(oldSession,state), addConditioning = state.add.includes("conditioning"), oldRoute = resolvedTrainingRoute(oldSession.spec || {});
   const spec = {...(oldSession.spec || {}),muscles:targetMuscles,optionIndex:(Number(oldSession.spec && oldSession.spec.optionIndex || 0) + 1) % 3};
   if (addConditioning && oldRoute === "resistance") spec.trainingStyle = "mixed";
+  if (state.route === "rest") return {session:null,rest:true};
   if (state.route && state.route !== "resistance") { spec.trainingStyle = state.route; spec.muscles = []; }
   else if (state.route === "resistance" && oldRoute !== "resistance") spec.trainingStyle = "resistance";
   let session = buildBlendedSession(spec,seed);
@@ -1241,9 +1246,12 @@ function applyProgramDayRework() {
     /* Section 12. A locked workout is skipped rather than refused, so a sweep across weeks still
        does its job everywhere the coach left open. */
     if (programDayIsLocked(day)) { skippedLocked.push("Week " + week.number); return; }
+    if (state.route === "rest") {
+      day.session = null; day.rest = true; day.name = "Rest / check-in"; day.restAck = null; changed += 1; return;
+    }
     const result = regenerateProgramSessionByAreas(day.session,week.phase,state,seed + state.dayIndex * 997);
     if (result.error) { firstError = firstError || result.error; return; }
-    day.session = result.session; day.name = programReworkDayName(result.session,state,day.name); changed += 1;
+    day.session = result.session; day.rest = false; day.name = programReworkDayName(result.session,state,day.name); changed += 1;
   });
   if (!changed) { showToast(firstError || (skippedLocked.length ? "Every workout in that scope is locked \u2014 unlock one to regenerate it" : "No workout could be regenerated with those filters")); return false; }
   markCurrentProgramDraft("Coach swapped the unlocked work in " + changed + " workout" + (changed === 1 ? "" : "s"));
@@ -1503,14 +1511,23 @@ function focusedProgramWorkspaceHtml(program,savedAssignments,approved,starter) 
   const weekTabs = '<nav class="focused-program-week-tabs" aria-label="Program weeks">' + program.weeks.map((item,index) => '<button class="focused-program-week-tab ' + (index === focusedProgramWeekIndex ? 'on' : '') + '" type="button" aria-pressed="' + (index === focusedProgramWeekIndex) + '" onclick="selectFocusedProgramWeek(' + index + ')"><b>Week ' + item.number + '</b><span>' + escapeHtml(item.phase && (item.phase.reviewTitle || item.phase.name) || 'Training') + '</span></button>').join('') + '</nav>';
   const checkpoint = week.reviewRequired ? '<div class="' + (starter ? 'starter-checkpoint' : 'formal-review-box') + '"><b>' + escapeHtml(week.phase.reviewTitle || 'Coach review') + '</b><p>' + escapeHtml(week.phase.reviewPrompt || 'Review adherence, pain, readiness, performance, technique, preferences, and goals before starting the next block.') + '</p></div>' : '';
   const dayRail = '<nav class="focused-program-day-rail" aria-label="Week ' + week.number + ' training days"><p>Select a workout day</p>' + week.days.map((item,index) => {
-    const assigned = savedAssignments.some((assignment) => Number(assignment.programWeek) === week.number && Number(assignment.programDay) === index + 1), itemSession = item.session || {}, itemBlocks = itemSession.blocks || [], itemCount = itemBlocks.reduce((total,block) => total + (block.items || []).length,0), mode = itemSession.calibration ? itemSession.calibration.supportSession ? 'Foundation' : 'Evidence' : itemBlocks.length + ' phases';
-    return '<button class="focused-program-day-button ' + (index === focusedProgramDayIndex ? 'on' : '') + '" type="button" aria-pressed="' + (index === focusedProgramDayIndex) + '" onclick="selectFocusedProgramDay(' + focusedProgramWeekIndex + ',' + index + ')"><span class="focused-program-day-number">' + (index + 1) + '</span><span class="focused-program-day-copy"><b>' + escapeHtml(item.name) + '</b><span>' + escapeHtml(mode) + ' · ' + itemCount + ' exercises</span></span>'
+    const assigned = savedAssignments.some((assignment) => Number(assignment.programWeek) === week.number && Number(assignment.programDay) === index + 1), itemSession = item.session || {}, itemBlocks = itemSession.blocks || [], itemCount = itemBlocks.reduce((total,block) => total + (block.items || []).length,0), mode = programDayIsRest(item) ? 'Rest' : itemSession.calibration ? itemSession.calibration.supportSession ? 'Foundation' : 'Evidence' : itemBlocks.length + ' phases';
+    return '<button class="focused-program-day-button ' + (index === focusedProgramDayIndex ? 'on' : '') + '" type="button" aria-pressed="' + (index === focusedProgramDayIndex) + '" onclick="selectFocusedProgramDay(' + focusedProgramWeekIndex + ',' + index + ')"><span class="focused-program-day-number">' + (index + 1) + '</span><span class="focused-program-day-copy"><b>' + escapeHtml(item.name) + '</b><span>' + escapeHtml(programDayIsRest(item) ? 'No workout · check-in only' : mode + ' · ' + itemCount + ' exercises') + '</span></span>'
       + (programDayRestWarnings(focusedProgramWeekIndex,index).length ? '<span class="focused-program-day-warn" title="Less than 48 hours of rest">48h</span>' : '')
       + '<span class="focused-program-day-state ' + (programDayIsLocked(item) ? 'locked' : assigned ? 'done' : '') + '">' + (programDayIsLocked(item) ? 'Locked' : assigned ? 'Assigned' : 'Draft') + '</span></button>';
   }).join('') + '</nav>';
   const assigned = savedAssignments.some((assignment) => Number(assignment.programWeek) === week.number && Number(assignment.programDay) === focusedProgramDayIndex + 1), calibrationMode = session.calibration ? session.calibration.supportSession ? 'Foundation workout' : 'Calibration evidence' : 'Coach-built workout';
   const dayLocked = programDayIsLocked(day);
-  const selectedDay = '<article class="focused-program-detail' + (dayLocked ? ' locked' : '') + '"><header class="focused-program-day-head"><div><div class="result-label">Week ' + week.number + ' · Day ' + (focusedProgramDayIndex + 1) + ' of ' + week.days.length + '</div><h3>' + escapeHtml(day.name) + '</h3><p>' + escapeHtml(day.purpose || week.phase && week.phase.directive || 'Complete the phases in order and preserve the assigned technique, effort, and rest targets.') + '</p><div class="focused-program-day-meta"><span>' + escapeHtml(calibrationMode) + '</span><span>' + blocks.length + ' phases</span><span>' + exerciseCount + ' exercises</span><span>' + escapeHtml(String(program.setup.minutes || 60)) + ' min target</span></div></div><div class="tool-actions"><button class="small-btn" type="button" onclick="openProgramStructureEditor(' + focusedProgramWeekIndex + ',' + focusedProgramDayIndex + ',null)">Edit workout details</button><button class="small-btn primary" type="button" onclick="openProgramDayRework(' + focusedProgramWeekIndex + ',' + focusedProgramDayIndex + ')">Regenerate this workout</button><button class="small-btn' + (dayLocked ? ' on' : '') + '" type="button" onclick="toggleProgramDayLock(' + focusedProgramWeekIndex + ',' + focusedProgramDayIndex + ')">' + (dayLocked ? 'Unlock this workout' : 'Lock this workout') + '</button><button class="small-btn" type="button" onclick="printProgram()">Print program</button></div></header>' + programRestBannerHtml(focusedProgramWeekIndex,focusedProgramDayIndex) + '<div class="focused-program-phases">' + blocks.map((block,index) => programBlockHtml(block,focusedProgramWeekIndex,focusedProgramDayIndex,index)).join('') + '</div><footer class="focused-program-day-foot"><div class="program-day-assignment ' + (assigned ? 'done' : '') + '">' + (assigned ? 'Registered to client' : 'Not assigned yet') + '</div>' + (approved && !program.calibration ? '<button class="small-btn primary" type="button" onclick="saveAndAssignCurrentProgram(' + week.number + ')">Assign all of Week ' + week.number + '</button>' : '<span class="result-note">' + (program.calibration ? 'Use the calibration-week assignment button above to keep the full first week together.' : 'Coach approval is required before assignment.') + '</span>') + '</footer></article>';
+  /* A rest day has no workout to render. Its own panel, with the one thing he can do from here. */
+  const restPanel = programDayIsRest(day)
+    ? '<article class="focused-program-detail rest"><header class="focused-program-day-head"><div><div class="result-label">Week '
+      + week.number + ' \u00b7 Day ' + (focusedProgramDayIndex + 1) + ' of ' + week.days.length
+      + '</div><h3>' + escapeHtml(day.name || "Rest / check-in") + '</h3>'
+      + '<p>No workout is published for this day. The client is asked how they are feeling and can skip it without it counting against them.</p></div>'
+      + '<div class="tool-actions"><button class="small-btn" type="button" onclick="openProgramDayRework(' + focusedProgramWeekIndex + ',' + focusedProgramDayIndex + ')">Make this a workout again</button></div>'
+      + '</header></article>'
+    : '';
+  const selectedDay = restPanel || '<article class="focused-program-detail' + (dayLocked ? ' locked' : '') + '"><header class="focused-program-day-head"><div><div class="result-label">Week ' + week.number + ' · Day ' + (focusedProgramDayIndex + 1) + ' of ' + week.days.length + '</div><h3>' + escapeHtml(day.name) + '</h3><p>' + escapeHtml(day.purpose || week.phase && week.phase.directive || 'Complete the phases in order and preserve the assigned technique, effort, and rest targets.') + '</p><div class="focused-program-day-meta"><span>' + escapeHtml(calibrationMode) + '</span><span>' + blocks.length + ' phases</span><span>' + exerciseCount + ' exercises</span><span>' + escapeHtml(String(program.setup.minutes || 60)) + ' min target</span></div></div><div class="tool-actions"><button class="small-btn" type="button" onclick="openProgramStructureEditor(' + focusedProgramWeekIndex + ',' + focusedProgramDayIndex + ',null)">Edit workout details</button><button class="small-btn primary" type="button" onclick="openProgramDayRework(' + focusedProgramWeekIndex + ',' + focusedProgramDayIndex + ')">Regenerate this workout</button><button class="small-btn' + (dayLocked ? ' on' : '') + '" type="button" onclick="toggleProgramDayLock(' + focusedProgramWeekIndex + ',' + focusedProgramDayIndex + ')">' + (dayLocked ? 'Unlock this workout' : 'Lock this workout') + '</button><button class="small-btn" type="button" onclick="printProgram()">Print program</button></div></header>' + programRestBannerHtml(focusedProgramWeekIndex,focusedProgramDayIndex) + '<div class="focused-program-phases">' + blocks.map((block,index) => programBlockHtml(block,focusedProgramWeekIndex,focusedProgramDayIndex,index)).join('') + '</div><footer class="focused-program-day-foot"><div class="program-day-assignment ' + (assigned ? 'done' : '') + '">' + (assigned ? 'Registered to client' : 'Not assigned yet') + '</div>' + (approved && !program.calibration ? '<button class="small-btn primary" type="button" onclick="saveAndAssignCurrentProgram(' + week.number + ')">Assign all of Week ' + week.number + '</button>' : '<span class="result-note">' + (program.calibration ? 'Use the calibration-week assignment button above to keep the full first week together.' : 'Coach approval is required before assignment.') + '</span>') + '</footer></article>';
   return '<section class="focused-program-workspace">' + weekTabs + weekTools + checkpoint + '<div class="focused-program-shell">' + dayRail + selectedDay + '</div></section>';
 }
 /* Section 9: build week 1, get it right, then carry it forward. Three actions, no modal - copy
@@ -1579,10 +1596,15 @@ function renderProgram() {
   const assignmentActions = approved ? p.calibration
     ? '<div class="program-assignment-actions"><button class="small-btn primary" onclick="saveAndAssignCurrentProgram(\'all\')">Assign calibration week (' + p.setup.days + ' workout' + (p.setup.days === 1 ? '' : 's') + ')</button>' + (savedAssignments.length ? '<span class="program-assignment-state">' + savedAssignments.length + ' of ' + p.setup.days + ' workouts registered</span>' : '') + '</div>'
     : '<div class="program-assignment-actions"><button class="small-btn primary" onclick="saveAndAssignCurrentProgram(\'all\')">Assign full program</button><button class="small-btn" onclick="saveAndAssignCurrentProgram(\'week1\')">Assign Week 1 only</button>' + (p.weeks.length > 1 ? '<button class="small-btn" onclick="saveAndAssignCurrentProgram(\'remaining\')">Assign Weeks 2–' + p.weeks.length + '</button>' : '') + (savedAssignments.length ? '<span class="program-assignment-state">' + savedAssignments.length + ' workout' + (savedAssignments.length === 1 ? '' : 's') + ' registered</span>' : '') + '</div>' : '';
+  /* NOT approval-gated, unlike the assign buttons beside it. He calls this control heavily
+     used, and when a programme starts is something he decides while building it, not after
+     a separate approval step. Nothing it does needs approval: no assignments exist before
+     then, so there is nothing to re-date and the impact counts read zero. */
+  const scheduleControl = (p.weeks && p.weeks.length) ? programScheduleControlHtml(p) : '';
   const assignmentNotice = programAssignmentNotice ? '<div class="program-assignment-notice" role="alert"><b>Assignment needs attention</b>' + escapeHtml(programAssignmentNotice) + '</div>' : '';
   const calibrationNextStep = p.calibration ? '<section class="program-calibration-summary"><b>' + (tailoredUnlocked ? 'Baseline verified · tailored programming unlocked' : 'What happens next') + '</b>' + (tailoredUnlocked ? 'The coach-verified baseline is available. Keep building one workout at a time, now fully tailored to this client.' : 'Assign this workout. Once the client completes it and a coach reviews it, build the next one — any remaining baseline anchors are added automatically until the baseline is complete.') + '</section>' : '';
   out.innerHTML = '<article class="utility-card"><div class="utility-head"><div><h3 class="utility-title">' + escapeHtml(p.setup.client) + ' · ' + escapeHtml(p.setup.goals.map((g) => GOALS[g].label).join(" + ")) + '</h3><div class="program-summary"><span><b>' + p.setup.weeks + '</b> week' + (p.setup.weeks === 1 ? '' : 's') + '</span><span><b>' + p.setup.days + '</b> day' + (p.setup.days === 1 ? '' : 's') + '/week</span><span><b>' + EXP_LABEL(p.setup.experience) + '</b> experience</span><span><b>' + escapeHtml(TRAINING_ROUTES[resolvedTrainingRoute(p.setup)].title) + '</b> route</span><span><b>' + p.setup.minutes + ' min</b> sessions</span><span><b>' + escapeHtml(versionLabel) + '</b></span></div>' + (p.calibration ? '<div class="program-calibration-summary"><b>Embedded calibration · useful training first</b>The marked anchors collect ' + escapeHtml((p.setup.baselineRequiredDomains || []).map((domain) => BASELINE_DOMAIN_LABELS[domain] || domain).join(' · ')) + '. Once those sets are logged, a trainer verifies the evidence and unlocks the tailored phase.</div>' : '') + '<div class="draft-status ' + (approved ? 'approved' : 'draft') + '"><b>' + (approved ? 'Coach approved ' + (p.calibration ? 'calibration' : 'program') : (p.calibration ? 'Calibration draft' : 'Program draft') + ' · approval required') + '</b><span>' + escapeHtml(continuityCopy) + '</span></div></div><span class="wave-badge">' + (p.calibration ? 'Baseline' : 'Program') + '</span></div></article>'
-    + assignmentNotice + assignmentActions + calibrationNextStep
+    + assignmentNotice + scheduleControl + assignmentActions + calibrationNextStep
     + focusedProgramWorkspaceHtml(p,savedAssignments,approved,starter);
   syncProgramActionControls();
 }
@@ -1592,11 +1614,14 @@ function syncApprovedProgramToAssignments(program) {
   const assignments = loadAssignedWorkouts(); let synced = 0;
   assignments.forEach((assignment) => {
     if (assignment.programId !== program.id || assignmentStatus(assignment) !== "assigned") return;
-    const week = (program.weeks || []).find((item) => Number(item.number) === Number(assignment.programWeek));
+    /* A lead-in day is a copy of week 1's same weekday, so it re-syncs from week 1. */
+    const weekNumber = Number(assignment.programWeek) === 0 ? 1 : Number(assignment.programWeek);
+    const week = (program.weeks || []).find((item) => Number(item.number) === weekNumber);
     const day = week && week.days && week.days[Number(assignment.programDay) - 1]; if (!day || !day.session) return;
     const workout = {type:"solo",data:JSON.parse(JSON.stringify(day.session)),edits:{}}; assignSessionIds(workout);
     workout.data.spec = {...(workout.data.spec || {}),client:assignment.client,profileId:assignment.profileId};
-    assignment.session = workout; assignment.programDayName = day.name; assignment.phaseName = week.phase && week.phase.name || assignment.phaseName || "";
+    assignment.session = workout; assignment.programDayName = day.name;
+    assignment.phaseName = assignment.leadIn ? "Lead-in" : (week.phase && week.phase.name || assignment.phaseName || "");
     assignment.syncedFromProgramAt = new Date().toISOString(); assignment.syncedFromProgramVersion = Number(program.versionNumber || 1); synced += 1;
   });
   if (synced) writeAssignedWorkouts(assignments);
@@ -1607,7 +1632,8 @@ function approveCurrentProgram() {
   const intakeProfile = loadProfiles().find((item) => item.id === currentProgram.setup.profileId) || loadProfiles().find((item) => clientMatches(item.name,currentProgram.setup.client));
   /* Was a hard block. Calibration is optional now, so this only tells the coach what they have. */
   if (intakeProfile && !currentProgram.calibration && !baselineCanTailor(intakeProfile)) showToast("Approving without a verified baseline");
-  const sessions = currentProgram.weeks.flatMap((week) => week.days.map((day) => day.session)); sessions.forEach((session) => { session.audit = auditWorkout(session); });
+  const sessions = currentProgram.weeks.flatMap((week) => week.days.filter((day) => !programDayIsRest(day)).map((day) => day.session));
+  sessions.forEach((session) => { session.audit = auditWorkout(session); });
   if (currentProgram.calibration) {
     const calibrationExercises = sessions.flatMap((session) => (session.blocks || []).flatMap((block) => block.items || [])).filter((exercise) => calibrationResponsibility(exercise));
     const present = new Set(calibrationExercises.flatMap((exercise) => exercise.baselineDomains || [])), required = currentProgram.setup.baselineRequiredDomains || [], missing = required.filter((domain) => !present.has(domain));
@@ -1651,11 +1677,211 @@ function saveCurrentProgram(silent) {
   if (!silent) showToast("Program saved. Use the assignment controls to register its workout days.");
   return saved;
 }
-function programScheduleBase(trainingDays) {
-  const today = new Date(), day = today.getDay(), monday = new Date(today); monday.setHours(12,0,0,0); monday.setDate(today.getDate() - (day === 0 ? 6 : day - 1));
-  const latestFirstWeek = new Date(monday); latestFirstWeek.setDate(monday.getDate() + Math.max.apply(null,trainingDays) - 1);
-  if (latestFirstWeek < new Date(new Date().toDateString())) monday.setDate(monday.getDate() + 7);
+/* The Monday that week 1 hangs off. `from` is the earliest day the programme may begin;
+   it defaults to today, and the start-date picker passes his chosen day.
+
+   This used to test the LAST training day of week 1 (Math.max) and only push to next
+   Monday if even that had gone. Build a Mon/Tue/Thu/Sat programme on a Friday and Saturday
+   was still ahead, so week 1 kept this week's Monday and Mon, Tue and Thu were published
+   into the past as missed workouts before she ever saw them. It is the FIRST training day
+   that decides: if week 1 cannot start in this week in full, it starts in the next one. */
+function programScheduleBase(trainingDays,from) {
+  const days = (trainingDays && trainingDays.length) ? trainingDays : [1];
+  const origin = from ? new Date(from) : new Date(); origin.setHours(12,0,0,0);
+  const weekday = origin.getDay(), monday = new Date(origin);
+  monday.setDate(origin.getDate() - (weekday === 0 ? 6 : weekday - 1));   // Sunday walks back 6
+  const firstWorkout = new Date(monday); firstWorkout.setDate(monday.getDate() + Math.min.apply(null,days) - 1);
+  const floor = new Date(origin); floor.setHours(0,0,0,0);
+  if (firstWorkout < floor) monday.setDate(monday.getDate() + 7);
   return monday;
+}
+/* He thinks in "the day she starts", not in week anchors, so the picker shows and takes
+   the first workout date and this converts between the two. */
+function programFirstWorkoutDate(base,trainingDays) {
+  const days = (trainingDays && trainingDays.length) ? trainingDays : [1];
+  return scheduledDateForProgram(base,1,Math.min.apply(null,days));
+}
+/* 1 = Monday .. 7 = Sunday, which is what scheduledDateForProgram and trainingDays use.
+   getDay() puts Sunday at 0, and every date bug in this file has started there. */
+function programWeekdayOf(date) { const day = date.getDay(); return day === 0 ? 7 : day; }
+function programSortedTrainingDays(trainingDays) {
+  const days = (trainingDays || []).map(Number).filter((day) => day >= 1 && day <= 7);
+  return days.length ? [...new Set(days)].sort((a,b) => a - b) : [1];
+}
+/* His rule, 2026-12-11: "her next training day that has not happened yet". Not next Monday,
+   and not the next occurrence of her first training day. He said it plainly -- today is a
+   Friday, she trains Mon/Tue/Thu/Sat, so she starts tomorrow and we go from there. Waiting
+   for Monday throws away a day she could have trained. */
+function programDefaultStartDate(trainingDays,from) {
+  const days = programSortedTrainingDays(trainingDays);
+  const origin = from ? new Date(from) : new Date(); origin.setHours(12,0,0,0);
+  for (let step = 0; step < 7; step++) {
+    const candidate = new Date(origin); candidate.setDate(origin.getDate() + step);
+    if (days.includes(programWeekdayOf(candidate))) return calendarDateKey(candidate);
+  }
+  return calendarDateKey(origin);
+}
+/* Where a chosen start date puts the programme. Each programme day keeps the weekday he
+   gave it -- he chose those muscles for those days with recovery spacing in mind -- so the
+   pattern is never rotated to make the start date "day 1".
+   If the start lands on or before the week's first training day, that whole week is still
+   ahead and becomes week 1. Otherwise the days left in that week cannot form a week, so
+   they become lead-in days in front and week 1 begins the following Monday. */
+const LEAD_IN_MAX = 2;
+function programStartChoice(trainingDays,startKey) {
+  const days = programSortedTrainingDays(trainingDays);
+  const date = startKey ? new Date(String(startKey) + "T12:00:00") : new Date();
+  date.setHours(12,0,0,0);
+  const weekday = programWeekdayOf(date), monday = new Date(date);
+  monday.setDate(date.getDate() - (weekday - 1));
+  /* capped:0 on this path too -- the control reads it, and an undefined would be a silent
+     falsy rather than an explicit "nothing was suppressed". */
+  if (weekday <= days[0]) return { base:monday, leadIn:[], capped:0 };
+  const base = new Date(monday); base.setDate(monday.getDate() + 7);
+  /* Capped at two. Three or more days left is a training week in disguise: the client would
+     train three times before week 1 began, which is the bookkeeping this feature exists to
+     remove. One or two reads as starting early; more than that waits for the real week. The
+     picker lets him override, so the default only has to be the explainable one. */
+  const remaining = days.filter((day) => day >= weekday);
+  return { base, leadIn:remaining.length > LEAD_IN_MAX ? [] : remaining, capped:remaining.length > LEAD_IN_MAX ? remaining.length : 0 };
+}
+function programTrainingDaysFor(program) {
+  if (!program || !program.setup) return [1];
+  const profile = loadProfiles().find((item) => item.id === program.profileId || item.id === program.setup.profileId)
+    || loadProfiles().find((item) => clientMatches(item.name,program.setup.client));
+  return inferredTrainingDays(profile,program.setup.days);
+}
+/* The date he chose, or her next training day if he has not chosen one yet. */
+function programStartKeyFor(program) {
+  if (program && program.startsOn) return program.startsOn;
+  const days = programTrainingDaysFor(program);
+  /* An older programme stored only the Monday anchor. Read it rather than overwriting his
+     intent with today's default. */
+  if (program && program.scheduleStart) return programFirstWorkoutDate(new Date(program.scheduleStart + "T12:00:00"),days);
+  return programDefaultStartDate(days);
+}
+/* The week-1 Monday anchor. scheduleStart keeps exactly the meaning it always had, so
+   assignProgramWeeks and client-phase-track.js need no change. */
+function programScheduleBaseFor(program) {
+  if (program && program.scheduleStart && !program.startsOn) return new Date(program.scheduleStart + "T12:00:00");
+  return programStartChoice(programTrainingDaysFor(program),programStartKeyFor(program)).base;
+}
+/* The first thing she actually does: a lead-in day if the start falls partway through a
+   week, otherwise week 1 day 1. */
+function programStartsOn(program) {
+  const days = programTrainingDaysFor(program), choice = programStartChoice(days,programStartKeyFor(program));
+  if (program && program.scheduleStart && !program.startsOn) return programFirstWorkoutDate(new Date(program.scheduleStart + "T12:00:00"),days);
+  if (choice.leadIn.length) return programStartKeyFor(program);
+  return programFirstWorkoutDate(choice.base,days);
+}
+/* The lead-in days a start date creates: copies of week 1's SAME weekday, placed in front.
+   His call, 2026-12-11 -- she gets a lead-in day plus three full weeks rather than a first
+   week with one workout in it. A rest day is not copied forward; a lead-in is an extra
+   workout, and an extra rest day in front is nothing at all. */
+function programLeadInPlan(program,trainingDays) {
+  const days = programSortedTrainingDays(trainingDays);
+  const choice = programStartChoice(days,programStartKeyFor(program));
+  if (!choice.leadIn.length) return [];
+  const week1 = (program && program.weeks || []).find((week) => Number(week.number) === 1);
+  if (!week1) return [];
+  const monday = new Date(choice.base); monday.setDate(choice.base.getDate() - 7);
+  return choice.leadIn.map((weekday) => {
+    const dayIndex = days.indexOf(weekday), day = (week1.days || [])[dayIndex];
+    if (!day || programDayIsRest(day)) return null;
+    const when = new Date(monday); when.setDate(monday.getDate() + weekday - 1);
+    return { weekday,dayIndex,day,date:calendarDateKey(when) };
+  }).filter(Boolean);
+}
+/* Which of this programme's rows a new start date would move, and which it would not.
+   assignProgramWeeks returns early for in_progress / completed / reviewed rows, so work she
+   has started or finished keeps its original date. He is told that before anything moves. */
+function programRescheduleImpact(program) {
+  const rows = (program && program.id) ? loadAssignedWorkouts().filter((item) => item.programId === program.id) : [];
+  const locked = rows.filter((item) => ["in_progress","completed","reviewed"].includes(assignmentStatus(item)));
+  return { total:rows.length, moving:rows.length - locked.length, locked:locked.length,
+    weeks:[...new Set(rows.map((item) => Number(item.programWeek)))].filter(Number.isFinite).sort((a,b) => a - b) };
+}
+/* He asked not to be forced to assign on a Sunday to get the dates right: build whenever,
+   say when it starts, change it later. The field (program.scheduleStart) already existed and
+   was already honoured by assignProgramWeeks -- nothing let him set it. This is that control. */
+function programScheduleControlHtml(program) {
+  if (!program) return '';
+  const days = programTrainingDaysFor(program), starts = programStartsOn(program);
+  const choice = programStartChoice(days,programStartKeyFor(program));
+  const leadIn = programLeadInPlan(program,days), impact = programRescheduleImpact(program);
+  const today = calendarDateKey(new Date()), past = starts < today;
+  const week1 = programFirstWorkoutDate(choice.base,days);
+  /* Reuses the assignment row's own classes rather than inventing a style, so this sits
+     in the same strip as "Assign full program" and needs nothing in styles.css. */
+  return (past ? '<div class="program-assignment-notice" role="alert"><b>This program starts in the past</b>Its first workout is '
+      + escapeHtml(programReadableDate(starts)) + '. Set a later date so nothing lands on her as a missed workout.</div>' : '')
+    + '<div class="program-assignment-actions">'
+    + '<div class="compact-field"><label for="programStartDate">First workout on</label>'
+    + '<input id="programStartDate" type="date" value="' + escapeHtml(starts) + '" min="' + escapeHtml(today) + '"></div>'
+    + '<button class="small-btn primary" onclick="applyProgramScheduleStart()">Set start date</button>'
+    + '<span class="program-assignment-state">' + escapeHtml(programReadableDate(starts))
+    + (program.startsOn || program.scheduleStart ? '' : ' \u00b7 automatic') + '</span>'
+    + (leadIn.length ? '<span class="program-assignment-state">' + leadIn.length + ' lead-in day'
+        + (leadIn.length === 1 ? '' : 's') + ' \u00b7 week 1 from ' + escapeHtml(programReadableDate(week1)) + '</span>' : '')
+    /* Say why there is no lead-in day, so the same date never looks arbitrary twice. */
+    + (choice.capped ? '<span class="program-assignment-state">' + choice.capped
+        + ' training days are left this week, so her first full week starts '
+        + escapeHtml(programReadableDate(week1)) + '</span>' : '')
+    + (impact.total ? '<span class="program-assignment-state">' + impact.moving + ' would move'
+        + (impact.locked ? ' \u00b7 ' + impact.locked + ' kept' : '') + '</span>' : '')
+    + '</div>';
+}
+function programReadableDate(key) {
+  const date = new Date(String(key) + "T12:00:00");
+  return Number.isNaN(date.getTime()) ? String(key)
+    : date.toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short",year:"numeric"});
+}
+/* Changing the date re-dates her whole schedule, so he is shown what moves and what does
+   not before it happens, and a past date is refused outright -- that is the exact condition
+   that published three workouts into last week as missed. */
+function applyProgramScheduleStart() {
+  if (!requireTrainerMutation("change when a program starts") || !currentProgram) return null;
+  const input = byId("programStartDate"); if (!input || !input.value) { showToast("Choose the date her first workout should land on"); return null; }
+  const picked = input.value, today = calendarDateKey(new Date());
+  if (picked < today) { showToast("Choose today or a later date \u2014 a start date in the past publishes workouts she has already missed"); return null; }
+  const days = programTrainingDaysFor(currentProgram), choice = programStartChoice(days,picked);
+  const week1 = programFirstWorkoutDate(choice.base,days);
+  const leadIn = programLeadInPlan({...currentProgram,startsOn:picked},days);
+  const lands = leadIn.length ? leadIn[0].date : week1;
+  if (picked === (currentProgram.startsOn || "")) { showToast("Already starting " + programReadableDate(lands)); return null; }
+  const impact = programRescheduleImpact(currentProgram);
+  const moved = lands !== picked
+    ? "\n\nShe trains on set weekdays, so the first workout lands on " + programReadableDate(lands) + " rather than " + programReadableDate(picked) + "." : "";
+  /* Every programme day keeps the weekday he gave it. Where the start falls partway through
+     a week, the days left in that week come across as copies in front rather than week 1
+     being published with its earlier days already gone. */
+  const lead = leadIn.length
+    ? "\n\n" + leadIn.length + " lead-in day" + (leadIn.length === 1 ? "" : "s") + " in front ("
+      + leadIn.map((entry) => entry.day.name).join(", ") + "), copied from week 1. Week 1 itself then begins "
+      + programReadableDate(week1) + "." : "";
+  if (impact.moving || leadIn.length) {
+    const warning = "Move this program to start " + programReadableDate(lands) + "?" + moved + lead
+      + (impact.moving ? "\n\n" + impact.moving + " pending workout" + (impact.moving === 1 ? "" : "s") + " will be re-dated." : "")
+      + (impact.locked ? "\n" + impact.locked + " already started or completed will keep their original dates." : "");
+    if (!window.confirm(warning)) return null;
+  }
+  currentProgram.startsOn = picked;
+  currentProgram.scheduleStart = calendarDateKey(choice.base);
+  const saved = saveCurrentProgram(true); if (!saved) return null;
+  /* Only re-assign weeks that are already out there; an unassigned programme just keeps
+     the date until he assigns it. Week 1 carries the lead-in days with it. */
+  if (impact.weeks.length) {
+    const registered = assignProgramWeeks(saved,impact.weeks);
+    if (!registered.length) { renderProgram(); return []; }
+    const programs = loadSavedPrograms(), index = programs.findIndex((item) => item.id === saved.id);
+    if (index >= 0) { programs[index] = saved; writeSavedPrograms(programs); }
+  }
+  currentProgram = JSON.parse(JSON.stringify(saved));
+  renderProgram();
+  showToast(impact.moving
+    ? impact.moving + " workout" + (impact.moving === 1 ? "" : "s") + " re-dated \u00b7 starts " + programReadableDate(lands)
+    : "Program starts " + programReadableDate(lands));
+  return picked;
 }
 function scheduledDateForProgram(base,weekNumber,weekday) {
   const date = new Date(base); date.setDate(base.getDate() + (Number(weekNumber) - 1) * 7 + Number(weekday) - 1); return calendarDateKey(date);
@@ -1677,9 +1903,12 @@ function assignProgramWeeks(program,weekNumbers) {
   if (screening) return programAssignmentFailure("Program assignment blocked: " + screening);
   const selectedWeeks = program.weeks.filter((week) => weekNumbers.includes(Number(week.number)));
   if (!selectedWeeks.length) return programAssignmentFailure("No program weeks matched the assignment you selected");
-  const safetyConflicts = selectedWeeks.flatMap((week) => (week.days || []).flatMap((day) => sessionSafetyConflictsForProfile(day.session,profile).map((conflict) => "Week " + week.number + " · " + day.name + ": " + conflict)));
+  const safetyConflicts = selectedWeeks.flatMap((week) => (week.days || []).filter((day) => !programDayIsRest(day)).flatMap((day) => sessionSafetyConflictsForProfile(day.session,profile).map((conflict) => "Week " + week.number + " · " + day.name + ": " + conflict)));
   if (safetyConflicts.length) return programAssignmentFailure("Program assignment blocked by current client safety filters: " + safetyConflicts.slice(0,3).join(" · "));
   const trainingDays = inferredTrainingDays(profile,program.setup.days), scheduleBase = program.scheduleStart ? new Date(program.scheduleStart + "T12:00:00") : programScheduleBase(trainingDays), assignments = loadAssignedWorkouts(), registered = [];
+  /* Re-running this after the start date changes is how a programme is re-dated: every
+     pending row is rebuilt on the same id with a date off the new base, and the early
+     return below leaves started and finished rows exactly where they were. */
   // A newly published program becomes the source of truth for future work.
   // Keep completed and in-progress history, but prevent untouched assignments
   // from an older program from hiding this program in the client portal.
@@ -1690,12 +1919,26 @@ function assignProgramWeeks(program,weekNumbers) {
   });
   const validProgramDays = new Set(selectedWeeks.flatMap((week) => (week.days || []).map((day,index) => Number(week.number) + ":" + (index + 1))));
   for (let index = assignments.length - 1; index >= 0; index--) {
-    const item = assignments[index], selectedWeek = weekNumbers.includes(Number(item.programWeek)), obsolete = item.profileId === profile.id && item.programId === program.id && selectedWeek && !validProgramDays.has(Number(item.programWeek) + ":" + Number(item.programDay));
+    const item = assignments[index], selectedWeek = weekNumbers.includes(Number(item.programWeek)), obsolete = item.profileId === profile.id && item.programId === program.id && selectedWeek && Number(item.programWeek) > 0 && !validProgramDays.has(Number(item.programWeek) + ":" + Number(item.programDay));
     if (obsolete && assignmentStatus(item) === "assigned") assignments.splice(index,1);
   }
   selectedWeeks.forEach((week) => (week.days || []).forEach((day,dayIndex) => {
     const existingIndex = assignments.findIndex((item) => item.profileId === profile.id && item.programId === program.id && Number(item.programWeek) === Number(week.number) && Number(item.programDay) === dayIndex + 1);
     if (existingIndex >= 0 && ["in_progress","completed","reviewed"].includes(assignmentStatus(assignments[existingIndex]))) { registered.push(assignments[existingIndex]); return; }
+    /* A rest day is published with a date but NO workout, and `restDay` keeps it out of
+       assignmentForClient. Without that flag it would become her current workout and stay there,
+       because that picker takes the earliest unstarted day and nothing completes a rest day. */
+    if (programDayIsRest(day)) {
+      const restWeekday = trainingDays[dayIndex % trainingDays.length];
+      const rest = {id:existingIndex >= 0 ? assignments[existingIndex].id : "assignment-rest-" + Date.now() + "-" + week.number + "-" + (dayIndex + 1) + "-" + Math.random().toString(16).slice(2),
+        profileId:profile.id,client:profile.name,assignedAt:new Date().toISOString(),
+        scheduledDate:scheduledDateForProgram(scheduleBase,week.number,restWeekday),scheduledWeekday:restWeekday,
+        status:"assigned",restDay:true,programId:program.id,programWeek:week.number,programDay:dayIndex + 1,
+        programDayName:day.name || "Rest / check-in",phaseName:week.phase && week.phase.name || "",
+        supervision:"solo",session:null};
+      if (existingIndex >= 0) assignments[existingIndex] = rest; else assignments.push(rest);
+      registered.push(rest); return;
+    }
     const workout = {type:"solo",data:JSON.parse(JSON.stringify(day.session)),edits:{}};
     assignSessionIds(workout);
     workout.data.spec = { ...(workout.data.spec || {}),client:profile.name,profileId:profile.id };
@@ -1707,6 +1950,34 @@ function assignProgramWeeks(program,weekNumbers) {
     if (existingIndex >= 0) assignments[existingIndex] = assignment; else assignments.push(assignment);
     registered.push(assignment);
   }));
+  /* Lead-in days sit in FRONT of the programme on week 0, so they never collide with week 1
+     day 4 and never read as week 1 anywhere. That number is doing real work: starterReviewStatus
+     filters programWeek === 1, so a lead-in cannot satisfy the week-1 review gate, and
+     client-phase-track.js skips a falsy programWeek, so it cannot carry phase progression.
+     They mirror week 1, so they are rebuilt whenever week 1 is. */
+  if (weekNumbers.includes(1) || weekNumbers.includes(0)) {
+    const leadIn = programLeadInPlan(program,trainingDays), wanted = new Set(leadIn.map((entry) => entry.dayIndex + 1));
+    for (let index = assignments.length - 1; index >= 0; index--) {
+      const item = assignments[index];
+      if (item.profileId === profile.id && item.programId === program.id && Number(item.programWeek) === 0
+        && !wanted.has(Number(item.programDay)) && assignmentStatus(item) === "assigned") assignments.splice(index,1);
+    }
+    leadIn.forEach((entry) => {
+      const existingIndex = assignments.findIndex((item) => item.profileId === profile.id && item.programId === program.id
+        && Number(item.programWeek) === 0 && Number(item.programDay) === entry.dayIndex + 1);
+      if (existingIndex >= 0 && ["in_progress","completed","reviewed"].includes(assignmentStatus(assignments[existingIndex]))) { registered.push(assignments[existingIndex]); return; }
+      const workout = {type:"solo",data:JSON.parse(JSON.stringify(entry.day.session)),edits:{}};
+      assignSessionIds(workout);
+      workout.data.spec = { ...(workout.data.spec || {}),client:profile.name,profileId:profile.id };
+      const row = {id:existingIndex >= 0 ? assignments[existingIndex].id : "assignment-leadin-" + Date.now() + "-" + (entry.dayIndex + 1) + "-" + Math.random().toString(16).slice(2),
+        profileId:profile.id,client:profile.name,assignedAt:new Date().toISOString(),
+        scheduledDate:entry.date,scheduledWeekday:entry.weekday,status:"assigned",leadIn:true,
+        programId:program.id,programWeek:0,programDay:entry.dayIndex + 1,
+        programDayName:entry.day.name,phaseName:"Lead-in",supervision:"solo",session:workout};
+      if (existingIndex >= 0) assignments[existingIndex] = row; else assignments.push(row);
+      registered.push(row);
+    });
+  }
   if (!writeAssignedWorkouts(assignments)) return programAssignmentFailure("The assigned workouts could not be saved. Check the connection and try again");
   programAssignmentNotice = "";
   return registered;
@@ -1714,9 +1985,13 @@ function assignProgramWeeks(program,weekNumbers) {
 function saveAndAssignCurrentProgram(scope) {
   if (!requireTrainerMutation("assign programs to clients") || !currentProgram) return null;
   if (!currentProgram.approval || currentProgram.approval.status !== "approved") { showToast("Coach approval is required before assigning this program"); return null; }
-  if (!currentProgram.scheduleStart) {
+  if (!currentProgram.startsOn) {
     const profile = loadProfiles().find((item) => item.id === currentProgram.profileId || item.id === currentProgram.setup.profileId) || loadProfiles().find((item) => clientMatches(item.name,currentProgram.setup.client));
-    const start = programScheduleBase(inferredTrainingDays(profile,currentProgram.setup.days)); currentProgram.scheduleStart = calendarDateKey(start);
+    const days = inferredTrainingDays(profile,currentProgram.setup.days);
+    currentProgram.startsOn = currentProgram.scheduleStart
+      ? programFirstWorkoutDate(new Date(currentProgram.scheduleStart + "T12:00:00"),days)
+      : programDefaultStartDate(days);
+    currentProgram.scheduleStart = calendarDateKey(programStartChoice(days,currentProgram.startsOn).base);
   }
   const saved = saveCurrentProgram(true); if (!saved) return null;
   let weeks = saved.weeks.map((week) => Number(week.number));

@@ -697,9 +697,9 @@ const PROGRAM_MARKETPLACE = [
     {name:"Day 3 · Unilateral foundation",detail:"Dynamic warm-up · lunge pattern · bench variation · row variation · simple conditioning",muscles:[],optionIndex:2},
   ],progression:"Compounds remain recognizable through the phase. Add a small amount of load or one clean rep when technique and target effort are both met; reduce fatigue during the formal Week 4 review." },
   { id:"hypertrophy-build",title:"Balanced Muscle Build",author:"FIT4LIFE",weeks:8,days:4,minutes:60,level:"Intermediate",focus:"Muscle",goal:"hypertrophy",trainingStyle:"resistance",desc:"Four-day volume structure with controlled progression and deloads.",sessions:[
-    {name:"Day 1 · Upper push",detail:"Shoulder preparation · bench-press emphasis · secondary press · chest, shoulder, and triceps accessories",muscles:["chest","shoulders","arms"],optionIndex:0},
+    {name:"Day 1 · Upper push",detail:"Shoulder preparation · bench-press emphasis · secondary press · chest, shoulder, and triceps accessories",muscles:["chest","frontdelt","sidedelt","triceps"],optionIndex:0},
     {name:"Day 2 · Lower squat",detail:"Hip and ankle preparation · squat emphasis · unilateral legs · quad and calf accessories",muscles:["quads","glutes"],optionIndex:1},
-    {name:"Day 3 · Upper pull",detail:"Scapular preparation · row emphasis · vertical pull · rear-shoulder and arm accessories",muscles:["back","arms"],optionIndex:2},
+    {name:"Day 3 · Upper pull",detail:"Scapular preparation · row emphasis · vertical pull · rear-shoulder and arm accessories",muscles:["back","reardelt","biceps"],optionIndex:2},
     {name:"Day 4 · Lower hinge",detail:"Posterior-chain preparation · deadlift or RDL emphasis · glute and hamstring accessories · trunk support",muscles:["hamstrings","glutes"],optionIndex:0},
   ],progression:"Use repeatable compound benchmarks and progress volume gradually. Accessories can rotate within approved movement families every two weeks; Week 4 and Week 8 are coach-review checkpoints." },
   { id:"engine-base",title:"Aerobic Engine Base",author:"FIT4LIFE",weeks:6,days:3,minutes:45,level:"All",focus:"Cardio",goal:"conditioning",trainingStyle:"cardio",desc:"Aerobic, tempo, and interval sessions using only the client’s available cardio options.",sessions:[
@@ -709,7 +709,7 @@ const PROGRAM_MARKETPLACE = [
   ],progression:"Build time before intensity. Keep the machine and session purpose familiar, add only one small progression at a time, and reduce total work during the formal Week 4 review." },
   { id:"athlete-power",title:"Field Athlete Power",author:"FIT4LIFE",weeks:8,days:4,minutes:60,level:"Intermediate",focus:"Performance",goal:"athletic",trainingStyle:"performance",desc:"Power before fatigue, unilateral strength, sprint support, and repeat-effort conditioning.",sessions:[
     {name:"Day 1 · Acceleration + lower power",detail:"Movement preparation · low-volume jump or sprint skill · squat strength · unilateral support",muscles:["quads","glutes"],optionIndex:0},
-    {name:"Day 2 · Upper power + strength",detail:"Shoulder and trunk preparation · explosive push · press strength · row and trunk support",muscles:["chest","back","shoulders"],optionIndex:1},
+    {name:"Day 2 · Upper power + strength",detail:"Shoulder and trunk preparation · explosive push · press strength · row and trunk support",muscles:["chest","back","frontdelt","sidedelt"],optionIndex:1},
     {name:"Day 3 · Change of direction + full body",detail:"Agility preparation · controlled change-of-direction work · hinge strength · carries",muscles:[],optionIndex:2},
     {name:"Day 4 · Repeat-effort conditioning",detail:"Progressive warm-up · sport-supportive intervals · low-fatigue accessories · recovery finish",muscles:[],optionIndex:0},
   ],progression:"Power work stays early while the athlete is fresh. Preserve speed and crisp technique, keep strength anchors stable, and use Week 4 and Week 8 to review fatigue and competition demands." },

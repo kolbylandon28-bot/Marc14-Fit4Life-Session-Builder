@@ -219,6 +219,7 @@ function assignmentCalendarStatus(assignment) {
   if (["completed","reviewed"].includes(status)) return "completed";
   if (status === "cancelled" || status === "superseded") return "cancelled";
   if (status === "in_progress") return "in_progress";
+  if (assignment.restDay) return "rest";
   if (assignment.scheduledDate && calendarDate(assignment.scheduledDate) < calendarDate(calendarDateKey(new Date()))) return "missed";
   return "scheduled";
 }

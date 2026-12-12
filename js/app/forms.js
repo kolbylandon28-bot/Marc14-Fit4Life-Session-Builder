@@ -156,7 +156,7 @@ function muscleField(target) {
 
   const note = document.createElement("div");
   note.className = "zone-note";
-  note.textContent = "Leave blank for a balanced full-body session, or pick a region / specific muscles to bias the workout.";
+  note.textContent = "Leave blank for a balanced full-body session, or pick a region / specific muscles to bias the workout. Shoulders and Arms are shorthand for the three delts and both arm muscles \u2014 pick those directly for a narrower day.";
   wrap.appendChild(note);
 
   function paint() {

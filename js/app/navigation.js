@@ -690,7 +690,7 @@ const ATTENTION_TAB_FOR_KIND = {
   checkin:"checkins", recovery:"checkins",
   progress_receipt:"progress", receipt_weekly:"progress", receipt_formal:"progress",
   message:"messages", follow_up:"messages", recognition:"messages",
-  inactive:"messages", recovery_due:"messages",
+  inactive:"messages", recovery_due:"messages", rest_checkin:"messages",
   automation:"overview"
 };
 function attentionTabForKind(kind) {
@@ -705,7 +705,8 @@ const ATTENTION_PANEL_FOR_KIND = {
   workout:"client-recent-activity", workout_request:"client-recent-activity",
   program:"client-assigned-program", baseline:"client-assigned-program",
   checkin:"client-checkins", recovery:"client-checkins",
-  message:"client-messages", follow_up:"client-messages", recognition:"client-messages"
+  message:"client-messages", follow_up:"client-messages", recognition:"client-messages",
+  rest_checkin:"client-messages"
 };
 function attentionPanelForKind(kind) {
   return Object.prototype.hasOwnProperty.call(ATTENTION_PANEL_FOR_KIND,String(kind))
@@ -825,8 +826,24 @@ function assignmentsForClient(clientOrProfileId) {
     return String(b.completedAt || b.assignedAt || "").localeCompare(String(a.completedAt || a.assignedAt || ""));
   });
 }
+/* A lead-in day sits on week 0, so the client's week view cannot draw it. assignmentForClient
+   already hands it to her home screen, being the earliest by date; this is so her programme
+   screen can say the day exists instead of showing week 1 and contradicting it. */
+function pendingLeadInFor(clientOrProfileId,programId) {
+  return assignmentsForClient(clientOrProfileId).find((item) => item.leadIn
+    && (!programId || item.programId === programId)
+    && !["superseded","cancelled","completed","reviewed"].includes(assignmentStatus(item))) || null;
+}
+/* Today's rest day, if there is one. Kept separate from assignmentForClient on purpose. */
+function restDayForClientToday(clientOrProfileId) {
+  if (typeof calendarDateKey !== "function") return null;
+  const today = calendarDateKey(new Date());
+  return assignmentsForClient(clientOrProfileId).find((item) => item.restDay
+    && !["superseded","cancelled"].includes(assignmentStatus(item))
+    && item.scheduledDate === today) || null;
+}
 function assignmentForClient(clientOrProfileId) {
-  const candidates = assignmentsForClient(clientOrProfileId).filter((item) => !["superseded","cancelled"].includes(assignmentStatus(item)));
+  const candidates = assignmentsForClient(clientOrProfileId).filter((item) => !item.restDay && !["superseded","cancelled"].includes(assignmentStatus(item)));
   const inProgress = candidates.find((item) => assignmentStatus(item) === "in_progress");
   if (inProgress) return inProgress;
   const assigned = candidates.filter((item) => assignmentStatus(item) === "assigned");

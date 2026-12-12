@@ -17,7 +17,7 @@ const PHASE_TRACK_STATUS = {
 };
 
 function phaseTrackStatusFor(assignment) {
-  if (!assignment) return "rest";
+  if (!assignment || assignment.restDay) return "rest";
   /* assignmentCalendarStatus is the one place that works out "missed" from the date. */
   const derived = typeof assignmentCalendarStatus === "function" ? assignmentCalendarStatus(assignment) : "";
   if (derived === "missed") return "missed";
