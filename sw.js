@@ -1,5 +1,5 @@
-const CACHE_NAME = "fit4life-shell-2026-12-12-v249-action-first";
-const ASSET_VERSION = "20261212-v249-action-first";
+const CACHE_NAME = "fit4life-shell-2026-12-14-v251-cleanup";
+const ASSET_VERSION = "20261214-v251-cleanup";
 const SHELL = [
   "/",
   "/index.html",
@@ -38,6 +38,7 @@ const SHELL = [
   "/js/engine/booking-import.js?v=" + ASSET_VERSION,
   "/js/app/navigation.js?v=" + ASSET_VERSION,
   "/js/app/program-app.js?v=" + ASSET_VERSION,
+  "/js/app/client-insights.js?v=" + ASSET_VERSION,
   "/js/app/forms.js?v=" + ASSET_VERSION,
   "/js/engine/generation.js?v=" + ASSET_VERSION,
   "/js/app/rendering.js?v=" + ASSET_VERSION,

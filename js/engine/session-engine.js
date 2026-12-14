@@ -1020,7 +1020,9 @@ const LIMITATION_RULES = {
   neck:{demands:["axial_load","overhead","front_rack","prone"]},
   thoracic:{demands:["axial_load","unsupported_torso","spinal_rotation"]},
   abdominal:{demands:["high_abdominal_pressure","spinal_flexion"]},
-  pregnancy:{demands:["impact","ballistic","supine","prone","high_abdominal_pressure"],maxImpact:1},
+  /* blockFinishers restores what pregnancyMovementRisk did before this table replaced it,
+     and what personalization.js promises trainers ("maximal-finisher choices" removed). */
+  pregnancy:{demands:["impact","ballistic","supine","prone","high_abdominal_pressure"],maxImpact:1,blockFinishers:true},
   postpartum:{demands:["impact","ballistic","high_abdominal_pressure"],maxImpact:1},
   balance:{demands:["balance_challenge","single_leg","ballistic","impact"]},
   pelvicfloor:{demands:["impact","ballistic","high_abdominal_pressure"]},
@@ -1588,13 +1590,6 @@ function gymAllowsExercise(exercise) {
   return true;
 }
 
-function pregnancyMovementRisk(exercise) {
-  const demands = new Set(inferExerciseDemands(exercise));
-  if (demands.has("impact") || demands.has("ballistic") || Number(exercise && exercise.impact) >= 2) return "Pregnancy impact / ballistic filter";
-  if (demands.has("supine") || demands.has("prone")) return "Pregnancy position filter (flat-back / face-down)";
-  if (exercise && exercise.finisher && exercise.ftype === "metcon") return "Pregnancy high-intensity finisher filter";
-  return "";
-}
 function coachingLimitationIssues(exercise,spec) {
   const limitations = [...new Set(spec && spec.injuries || [])], issues = [], demands = new Set(inferExerciseDemands(exercise));
   limitations.forEach((tag) => {

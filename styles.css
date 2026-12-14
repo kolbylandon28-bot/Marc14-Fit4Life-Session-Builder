@@ -2785,3 +2785,11 @@ body:not(.coach-shell-on) .phone-only-help.show{display:inline-flex!important;al
 /* the queue is reachable in any order now, so a forward exercise must not read as disabled */
 .active-flow-unit{cursor:pointer}
 .active-flow-unit:disabled{cursor:default}
+
+/* ---------- PLAIN-LANGUAGE INSIGHTS (2026-12-14) ---------- */
+.insights-card{margin-bottom:14px}
+.insight-list{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:9px}
+.insight-row{display:grid;grid-template-columns:10px 1fr;gap:10px;align-items:start;line-height:1.45}
+.insight-dot{width:8px;height:8px;border-radius:50%;margin-top:6px;background:var(--text-faint)}
+.insight-row.watch .insight-dot{background:var(--blue-bright);box-shadow:0 0 0 3px var(--blue-glow)}
+.insight-row.good .insight-dot{background:var(--blue-bright)}
