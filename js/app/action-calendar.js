@@ -8,7 +8,7 @@ const ACTION_CATEGORY_LABELS = {
   all:"All actions", safety:"Safety", messages:"Messages", workouts:"Workouts",
   schedule:"Schedule", access:"Access", approvals:"Owner approval", followup:"Follow-up"
 };
-const CALENDAR_TYPE_LABELS = { appointment:"Training session", consultation:"Consultation", workout:"Workout", followup:"Follow-up", admin:"Team task",
+const CALENDAR_TYPE_LABELS = { external:"Personal", appointment:"Training session", consultation:"Consultation", workout:"Workout", followup:"Follow-up", admin:"Team task",
   shift:"Trainer shift", lesson:"Lesson", clinic:"Clinic", training:"Staff training", meeting:"Meeting", cleaning:"Cleaning", closure:"Closed", event:"Event", volunteer:"Volunteers" }
 /* Two switches rather than a long list, because the question is almost always "who is
    working" or "who is coming in", and the rest is noise either way. */
@@ -524,12 +524,15 @@ function ensureCalendarEventDialog() {
         <label class="calendar-notify-check"><input id="calendarEventNotify" type="checkbox" checked> Record a client/team schedule notice</label>
       </div>
       <div id="calendarConflictNote" class="calendar-policy-note" hidden></div>
+      <div id="calendarClashNote" class="calendar-clash-note" role="status" aria-live="polite" hidden></div>
       <div id="calendarEventFeedback" class="calendar-save-feedback" role="status" aria-live="polite" hidden></div>
       <div class="tool-actions"><button id="calendarEventSaveBtn" class="small-btn primary" type="button" onclick="saveCalendarEvent()">Save calendar item</button><button class="small-btn" type="button" onclick="closeCalendarEventEditor()">Cancel</button></div>
       <details class="formal-review-box" id="calendarAuditBox"><summary>Change history</summary><div id="calendarEventAudit" class="calendar-audit-list"></div></details>
     </div>
   </div>`;
-  modal = wrapper.firstElementChild; document.body.appendChild(modal); return modal;
+  modal = wrapper.firstElementChild; document.body.appendChild(modal);
+  ["input","change"].forEach((type) => modal.addEventListener(type, (e) => { if (/^calendarEvent(Date|Start|End)$/.test(e.target.id || "")) calendarUpdateClashNote(); }));
+  return modal;
 }
 function calendarSelectOptions() {
   const profiles = loadProfiles(), trainers = calendarTrainerOptions();
@@ -583,6 +586,7 @@ function calendarEventAuditHtml(eventId) {
   return loadCalendarAudit().filter((entry) => entry.eventId === eventId).slice(0,30).map((entry) => '<div class="calendar-audit-row"><b>' + escapeHtml(entry.action) + '</b><span>' + new Date(entry.createdAt).toLocaleString() + ' · ' + escapeHtml(entry.actorName || "Staff") + '</span>' + (entry.reason ? '<p>' + escapeHtml(entry.reason) + '</p>' : '') + '</div>').join("") || '<div class="empty-state">No earlier changes.</div>';
 }
 function openCalendarEventEditor(eventId,dateKey,type) {
+  if (String(eventId || "").indexOf("external:") === 0) return openExternalCalendarEvent(eventId);
   const modal = ensureCalendarEventDialog(), event = eventId ? calendarEventById(eventId) : null; calendarSelectOptions();
   const identity = calendarIdentity(), sourceAssignment = event && event.source === "assignment";
   modal.classList.toggle("assignment-mode",Boolean(sourceAssignment));
@@ -633,7 +637,7 @@ function openCalendarEventEditor(eventId,dateKey,type) {
   byId("calendarEventSaveBtn").textContent = "Save calendar item"; calendarSetFeedback("");
   if (sourceAssignment) syncCalendarAssignmentAction();
   byId("calendarEventAudit").innerHTML = event ? calendarEventAuditHtml(event.id) : '<div class="empty-state">History begins after this item is saved.</div>';
-  byId("calendarAuditBox").hidden = !event; modal.classList.add("open"); modal.setAttribute("aria-hidden","false"); setTimeout(() => byId(sourceAssignment ? "calendarAssignmentAction" : "calendarEventTitleInput").focus(),20);
+  byId("calendarAuditBox").hidden = !event; calendarUpdateClashNote(); modal.classList.add("open"); modal.setAttribute("aria-hidden","false"); setTimeout(() => byId(sourceAssignment ? "calendarAssignmentAction" : "calendarEventTitleInput").focus(),20);
 }
 function closeCalendarEventEditor() { const modal = byId("calendarEventModal"); if (modal) { modal.classList.remove("open"); modal.setAttribute("aria-hidden","true"); } }
 function calendarOverlap(event,events) {
@@ -754,6 +758,8 @@ function calendarScopeBarHtml() {
     + '<div class="chips">'
     + chip(!coachCalendarState.hideShifts, "Trainer shifts", "toggleCalendarLayer('shifts')")
     + chip(!coachCalendarState.hideClients, "Client schedule", "toggleCalendarLayer('clients')")
+    + (typeof loadCalendarFeeds === "function" && loadCalendarFeeds().length ? chip(!coachCalendarState.hideExternal, "My calendars", "toggleCalendarLayer('external')") : "")
+    + (typeof openCalendarFeeds === "function" ? '<button type="button" class="chip calendar-connect" onclick="openCalendarFeeds()">+ Connect a calendar</button>' : "")
     + '</div>'
     + (areas.length > 1 ? '<div class="chips">'
       + chip(!coachCalendarState.area, "All areas", "setCalendarArea('')")
@@ -764,6 +770,7 @@ function calendarScopeBarHtml() {
 
 function toggleCalendarLayer(which) {
   if (which === "shifts") coachCalendarState.hideShifts = !coachCalendarState.hideShifts;
+  else if (which === "external") coachCalendarState.hideExternal = !coachCalendarState.hideExternal;
   else coachCalendarState.hideClients = !coachCalendarState.hideClients;
   renderCoachCalendarModule();
 }
@@ -806,6 +813,7 @@ function calendarEventMatches(event) {
   const timeMatches = !coachCalendarState.time || coachCalendarState.time === "all_day" && hour < 0 || coachCalendarState.time === "morning" && hour >= 0 && hour < 12 || coachCalendarState.time === "afternoon" && hour >= 12 && hour < 17 || coachCalendarState.time === "evening" && hour >= 17;
   // Two switches on top of the existing filters: the rota, and the people coming in.
   if (coachCalendarState.hideShifts && CALENDAR_SHIFT_TYPES.includes(event.type)) return false;
+  if (coachCalendarState.hideExternal && event.source === "external") return false;
   if (coachCalendarState.hideClients && CALENDAR_CLIENT_TYPES.includes(event.type)) return false;
   if (!calendarEventInArea(event, coachCalendarState.area, profile)) return false;
   return (!coachCalendarState.client || event.profileId === coachCalendarState.client)
@@ -1147,6 +1155,7 @@ function calendarLastSessionSummary(profile) {
   return calendarSummaryRow("Last session",bits.join(" · "),painful ? "warn" : "");
 }
 function openCalendarSessionSummary(eventId) {
+  if (String(eventId || "").indexOf("external:") === 0) return openExternalCalendarEvent(eventId);
   const event = calendarEventById(eventId); if (!event) return;
   // A workout with no appointment has nothing to summarise; go straight to its record.
   if (event.source === "assignment") { openCalendarEventEditor(eventId); return; }
@@ -1259,7 +1268,7 @@ const CALENDAR_GRID_END_HOUR = 23;
 const CALENDAR_ATTENDED_TYPES = ["appointment","consultation"];
 /* Everything the grid draws a block for. Attended types stay their own list because the
    weekly session count is about clients turning up, not about who was rostered. */
-const CALENDAR_PLACED_TYPES = CALENDAR_ATTENDED_TYPES.concat(["shift","lesson","clinic","training","meeting","cleaning","closure","event"]);
+const CALENDAR_PLACED_TYPES = CALENDAR_ATTENDED_TYPES.concat(["shift","lesson","clinic","training","meeting","cleaning","closure","event","external"]);
 /* Volunteers shade the background rather than taking a block, because they are cover
    rather than an appointment. */
 const CALENDAR_BAND_TYPES = ["volunteer"];
@@ -1360,7 +1369,7 @@ function calendarPlacedEventHtml(event, layout) {
     : "";
   // The type decides the colour, and every block says what it is in words too, because a
   // trainer who cannot tell the green from the red still has to read the schedule.
-  const typeLabel = CALENDAR_TYPE_LABELS[event.type] || "";
+  const typeLabel = event.feedName || CALENDAR_TYPE_LABELS[event.type] || "";
   return '<button class="calendar-slot kind-' + escapeHtml(event.type || "event") + ' tier-' + escapeHtml(tier) + ' status-' + escapeHtml(event.status || "scheduled")
     + '" style="' + place + 'top:' + top.toFixed(1) + 'px;height:' + height.toFixed(1) + 'px" data-calendar-open="' + escapeHtml(event.id) + '"'
     + ' title="' + escapeHtml((event.client || event.title) + " \u00b7 " + typeLabel + " \u00b7 " + (event.startTime || "")) + '">'
@@ -1387,6 +1396,7 @@ function calendarDayColumnHtml(dateKey, events, label, options) {
     + (settings.allDayRow !== false && chips ? '<div class="calendar-allday-row">' + chips + '</div>' : '')
     + '<div class="calendar-daycol-body" style="height:' + height + 'px" data-calendar-day="' + escapeHtml(dateKey) + '">'
     + calendarBandsHtml(dateKey, events)
+    + (dateKey === calendarDateKey(new Date()) ? '<div class="calendar-now" aria-hidden="true" style="top:' + calendarTopFor(calendarNowMinutes()).toFixed(1) + 'px"></div>' : '')
     + calendarLayoutColumns(timed).map((item) => calendarPlacedEventHtml(item.event, item)).join("")
     + (pool.length ? "" : '<span class="calendar-daycol-empty">' + escapeHtml(settings.emptyLabel || "Nobody booked") + '</span>') + '</div></div>';
 }
@@ -1491,16 +1501,80 @@ function applyCalendarViewportDefault() {
   if (calendarIsNarrowViewport() && ["week","agenda"].includes(coachCalendarState.view)) coachCalendarState.view = "day";
   else if (!calendarIsNarrowViewport() && ["day","agenda"].includes(coachCalendarState.view)) coachCalendarState.view = "week";
 }
+/* ---------- what the big calendars do on open ---------- */
+function calendarNowMinutes() { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); }
+/* Open at the hour that matters (an hour before now, or 7am on another day), then keep
+   wherever the trainer scrolled to across redraws. */
+function calendarAfterRender(root) {
+  const body = root && root.querySelector(".operational-calendar .calendar-timegrid-body");
+  if (body) {
+    const viewKey = coachCalendarState.view + ":" + coachCalendarState.anchor;
+    const showsToday = !!body.querySelector(".calendar-now");
+    body.scrollTop = coachCalendarState.scrollKey === viewKey && coachCalendarState.scrollTop != null
+      ? coachCalendarState.scrollTop
+      : Math.max(0, calendarTopFor(showsToday ? calendarNowMinutes() - 60 : 7 * 60));
+    coachCalendarState.scrollKey = viewKey; coachCalendarState.scrollTop = body.scrollTop;
+    body.addEventListener("scroll", () => { coachCalendarState.scrollTop = body.scrollTop; }, { passive: true });
+  }
+  calendarBindSwipe(root && root.querySelector(".operational-calendar"));
+  if (!window.calendarNowTicker) window.calendarNowTicker = setInterval(() => {
+    document.querySelectorAll(".calendar-now").forEach((line) => { line.style.top = calendarTopFor(calendarNowMinutes()).toFixed(1) + "px"; });
+  }, 60000);
+}
+/* Swipe sideways to the next or previous day or week, unless the grid itself scrolls
+   sideways there, or an event is being dragged. */
+function calendarSwipeDirection(dx, dy, ms) {
+  return Math.abs(dx) >= 60 && Math.abs(dy) < Math.abs(dx) * 0.5 && ms < 700 ? (dx < 0 ? 1 : -1) : 0;
+}
+function calendarBindSwipe(card) {
+  if (!card || card.dataset.swipeBound) return;
+  card.dataset.swipeBound = "yes";
+  let start = null;
+  card.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 1) { start = null; return; }
+    let el = e.target, sideways = false;
+    while (el && el !== card) { if (el.scrollWidth > el.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(el).overflowX)) { sideways = true; break; } el = el.parentElement; }
+    start = sideways || e.target.closest("input,select,textarea,.modal-backdrop") ? null : { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() };
+  }, { passive: true });
+  card.addEventListener("touchend", (e) => {
+    if (!start || calendarDrag) { start = null; return; }
+    const t = e.changedTouches[0], dir = calendarSwipeDirection(t.clientX - start.x, t.clientY - start.y, Date.now() - start.t);
+    start = null;
+    if (dir) { calendarSuppressClickUntil = Date.now() + 400; moveCoachCalendar(dir); }
+  }, { passive: true });
+}
+/* Booking over a lecture or a dentist visit is the mistake a merged calendar exists to
+   stop. A warning, not a block: he may be skipping it. */
+function calendarExternalClashes(dateKey, startTime, endTime) {
+  if (!dateKey || !startTime || typeof externalCalendarEvents !== "function") return [];
+  const s0 = calendarMinutes(startTime), e0 = calendarMinutes(endTime) || s0 + 60;
+  return externalCalendarEvents().filter((ev) => ev.date === dateKey).filter((ev) => {
+    if (!ev.startTime) return false;
+    const s1 = calendarMinutes(ev.startTime), e1 = calendarMinutes(ev.endTime) || s1 + 60;
+    return s0 < e1 && s1 < e0;
+  });
+}
+function calendarUpdateClashNote() {
+  const note = byId("calendarClashNote"); if (!note) return;
+  const val = (id) => (byId(id) && byId(id).value) || "";
+  const clashes = calendarExternalClashes(val("calendarEventDate"), val("calendarEventStart"), val("calendarEventEnd"));
+  note.hidden = !clashes.length;
+  note.textContent = clashes.length ? "Clashes with " + clashes.slice(0, 2).map((ev) => ev.title + " (" + ev.feedName + ", "
+    + calendarFormatTime(ev.startTime) + ")").join(" and ") + (clashes.length > 2 ? " and " + (clashes.length - 2) + " more" : "") + "." : "";
+}
+
 function renderCoachCalendarModule() {
   const out = byId("coachModuleContent"); if (!out) return;
   applyCalendarViewportDefault();
-  const profiles = loadProfiles(), trainers = calendarTrainerOptions(), tiers = [...new Set(profiles.map(calendarTier))].filter(Boolean).sort((a,b) => calendarTierLabel(a).localeCompare(calendarTierLabel(b))), allEvents = allCoachCalendarEvents(), events = allEvents.filter(calendarEventMatches);
+  const profiles = loadProfiles(), trainers = calendarTrainerOptions(), tiers = [...new Set(profiles.map(calendarTier))].filter(Boolean).sort((a,b) => calendarTierLabel(a).localeCompare(calendarTierLabel(b))), allEvents = allCoachCalendarEvents().concat(typeof externalCalendarEvents === "function" ? externalCalendarEvents() : []), events = allEvents.filter(calendarEventMatches);
   const upcoming = events.filter((event) => calendarDate(event.date) >= calendarDate(calendarDateKey(new Date())) && !["cancelled","completed"].includes(event.status)).length, missed = events.filter((event) => event.status === "missed").length;
   const views = ["day","week","month","agenda"].map((view) => '<button class="calendar-view-btn ' + (coachCalendarState.view === view ? "on" : "") + '" onclick="setCoachCalendarView(\'' + view + '\')">' + view[0].toUpperCase() + view.slice(1) + '</button>').join("");
-  out.innerHTML = '<section class="coach-module-card operational-calendar"><div class="calendar-topbar"><div><span class="client-section-label">Operational calendar</span><h3>' + escapeHtml(calendarRangeLabel()) + '</h3><p>Appointments, assigned workouts, and coaching follow-ups share one schedule. Shared clients remain visible to every approved trainer.</p></div><div class="tool-actions"><button class="small-btn" onclick="setCoachCalendarAnchor(\'' + calendarDateKey(new Date()) + '\')">Today</button><button class="small-btn primary" onclick="openCalendarEventEditor()">+ Schedule</button></div></div><div class="calendar-stats"><div><b>' + upcoming + '</b><span>Upcoming</span></div><div><b>' + missed + '</b><span>Missed / follow-up</span></div><div><b>' + events.filter((event) => event.type === "workout").length + '</b><span>Assigned workouts</span></div><div><b>' + events.filter((event) => event.type === "appointment").length + '</b><span>Appointments</span></div></div><div class="calendar-controls"><div class="calendar-range-controls"><button onclick="moveCoachCalendar(-1)" aria-label="Previous">‹</button><button onclick="moveCoachCalendar(1)" aria-label="Next">›</button><strong>' + escapeHtml(calendarRangeLabel()) + '</strong></div><div class="calendar-view-toggle">' + views + '</div></div><div class="calendar-filters">' + calendarFilterSelect("calendarClientFilter","Clients","client",profiles.map((profile) => [profile.id,profile.name])) + calendarFilterSelect("calendarTrainerFilter","Trainers","trainer",[["__shared","Coaching team / unassigned"],...trainers.map((trainer) => [trainer.id,trainer.name])]) + calendarFilterSelect("calendarTypeFilter","Types","type",calendarTypeFilterEntries()) + calendarFilterSelect("calendarStatusFilter","Statuses","status",Object.entries(CALENDAR_STATUS_LABELS)) + (calendarUsesTiers() ? calendarFilterSelect("calendarTierFilter","Tiers","tier",tiers.map((tier) => [tier,calendarTierLabel(tier)])) : '') + calendarFilterSelect("calendarTimeFilter","Times","time",[["all_day","All-day items"],["morning","Morning · before noon"],["afternoon","Afternoon · noon–5 PM"],["evening","Evening · after 5 PM"]]) + '</div>' + calendarScopeBarHtml() + volunteerSyncNoteHtml() + '<div class="calendar-canvas">' + dailyPrepPanelHtml() + weeklyBalancePanelHtml(membershipWeekStartKey(coachCalendarState.anchor),allEvents) + calendarGridHtml(events) + '</div></section>';
+  out.innerHTML = '<section class="coach-module-card operational-calendar"><div class="calendar-topbar"><div><span class="client-section-label">Operational calendar</span><h3>' + escapeHtml(calendarRangeLabel()) + '</h3><p>Appointments, assigned workouts, and coaching follow-ups share one schedule. Shared clients remain visible to every approved trainer.</p></div><div class="tool-actions"><button class="small-btn" onclick="setCoachCalendarAnchor(\'' + calendarDateKey(new Date()) + '\')">Today</button><button class="small-btn primary" onclick="openCalendarEventEditor()">+ Schedule</button></div></div><div class="calendar-stats"><div><b>' + upcoming + '</b><span>Upcoming</span></div><div><b>' + missed + '</b><span>Missed / follow-up</span></div><div><b>' + events.filter((event) => event.type === "workout").length + '</b><span>Assigned workouts</span></div><div><b>' + events.filter((event) => event.type === "appointment").length + '</b><span>Appointments</span></div></div><div class="calendar-controls"><div class="calendar-range-controls"><button onclick="moveCoachCalendar(-1)" aria-label="Previous">‹</button><button onclick="moveCoachCalendar(1)" aria-label="Next">›</button><button class="calendar-today-btn" onclick="setCoachCalendarAnchor(calendarDateKey(new Date()))">Today</button><strong>' + escapeHtml(calendarRangeLabel()) + '</strong></div><div class="calendar-view-toggle">' + views + '</div></div><div class="calendar-filters">' + calendarFilterSelect("calendarClientFilter","Clients","client",profiles.map((profile) => [profile.id,profile.name])) + calendarFilterSelect("calendarTrainerFilter","Trainers","trainer",[["__shared","Coaching team / unassigned"],...trainers.map((trainer) => [trainer.id,trainer.name])]) + calendarFilterSelect("calendarTypeFilter","Types","type",calendarTypeFilterEntries()) + calendarFilterSelect("calendarStatusFilter","Statuses","status",Object.entries(CALENDAR_STATUS_LABELS)) + (calendarUsesTiers() ? calendarFilterSelect("calendarTierFilter","Tiers","tier",tiers.map((tier) => [tier,calendarTierLabel(tier)])) : '') + calendarFilterSelect("calendarTimeFilter","Times","time",[["all_day","All-day items"],["morning","Morning · before noon"],["afternoon","Afternoon · noon–5 PM"],["evening","Evening · after 5 PM"]]) + '</div>' + calendarScopeBarHtml() + volunteerSyncNoteHtml() + '<div class="calendar-canvas">' + dailyPrepPanelHtml() + weeklyBalancePanelHtml(membershipWeekStartKey(coachCalendarState.anchor),allEvents) + calendarGridHtml(events) + '</div></section>';
   bindCalendarGrid();
   // Slots carry the event id in a data attribute rather than an inline handler.
-  if (typeof bindDataHandlers === "function") bindDataHandlers(out,"[data-calendar-open]",(button) => openCalendarEventEditor(button.dataset.calendarOpen));
+  /* Blocks open through bindCalendarGrid's one click handler; a second one here opened two dialogs. */
+  calendarAfterRender(out);
+  if (typeof refreshCalendarFeedsThenRedraw === "function") refreshCalendarFeedsThenRedraw();
 }
 
 function enhanceClientSchedule(profile) {
@@ -1560,6 +1634,8 @@ function calendarCanEdit(event) {
   if (!event) return false;
   /* Imported from the volunteer sheet. Nothing here owns it, so dragging could never save. */
   if (event.source === "volunteer-sheet") return false;
+  /* Read from an outside calendar; it is changed there. */
+  if (event.source === "external") return false;
   if (typeof fit4lifeCan !== "function") return false;
   if (event.type === "shift") return fit4lifeCan("shifts.edit.any", event.areaKey);
   if (event.source === "area-event") return fit4lifeCan("shifts.create", event.areaKey);
@@ -1641,36 +1717,60 @@ async function calendarReloadSources() {
 /* One listener on the grid rather than one per block, so a re-render cannot leave a
    half-attached drag behind. */
 let calendarDrag = null;
+/* Touch follows the big calendars: finger movement is a scroll, a still tap opens or
+   creates, and only a long press picks an event up. A mouse still drags at once. */
+const CALENDAR_LONG_PRESS_MS = 420, CALENDAR_TAP_SLOP_PX = 8;
+let calendarPress = null, calendarSuppressClickUntil = 0;
 
-function calendarPointerDown(pointerEvent) {
-  const slot = pointerEvent.target.closest(".calendar-slot");
-  const column = pointerEvent.target.closest(".calendar-daycol-body");
-  if (!column) return;
-  if (!slot) {
-    const day = column.getAttribute("data-calendar-day");
-    const top = pointerEvent.clientY - column.getBoundingClientRect().top;
-    /* Booking from a client's own week should not make you name the client again. */
-    const owner = pointerEvent.target.closest("[data-calendar-profile]");
-    openCalendarSlotCreator(day, calendarMinutesFromTop(top), owner ? owner.dataset.calendarProfile : "");
-    return;
-  }
-  const event = calendarEventById(slot.getAttribute("data-calendar-open"));
-  if (!event || !calendarCanEdit(event)) return;
-  const box = slot.getBoundingClientRect();
-  const resizing = pointerEvent.clientY > box.bottom - 10;
+function calendarBlockTouchScroll(touchEvent) { if (calendarDrag) touchEvent.preventDefault(); }
+function calendarStartDrag(press) {
+  const event = calendarEventById(press.slot.getAttribute("data-calendar-open"));
+  if (!event || !calendarCanEdit(event)) return false;
+  const box = press.slot.getBoundingClientRect();
   calendarDrag = {
-    id: event.id, slot, column, resizing,
-    grabOffset: pointerEvent.clientY - box.top,
+    id: event.id, slot: press.slot, column: press.column,
+    resizing: press.pointerType === "mouse" && press.y > box.bottom - 10,
+    grabOffset: press.y - box.top,
     start: calendarMinutes(event.startTime),
     end: calendarMinutes(event.endTime) || calendarMinutes(event.startTime) + 60,
     moved: false
   };
-  slot.classList.add("dragging");
-  slot.setPointerCapture(pointerEvent.pointerId);
-  pointerEvent.preventDefault();
+  press.slot.classList.add("dragging");
+  try { press.slot.setPointerCapture(press.pointerId); } catch (_) {}
+  document.addEventListener("touchmove", calendarBlockTouchScroll, { passive: false });
+  if (press.pointerType !== "mouse" && navigator.vibrate) navigator.vibrate(12);
+  return true;
+}
+function calendarEndDrag() {
+  document.removeEventListener("touchmove", calendarBlockTouchScroll);
+  const drag = calendarDrag; calendarDrag = null;
+  if (drag) drag.slot.classList.remove("dragging");
+  return drag;
+}
+function calendarClearPress() { if (calendarPress && calendarPress.timer) clearTimeout(calendarPress.timer); calendarPress = null; }
+
+function calendarPointerDown(pointerEvent) {
+  if (pointerEvent.button > 0) return;
+  const column = pointerEvent.target.closest(".calendar-daycol-body");
+  if (!column) return;
+  calendarClearPress();
+  const slot = pointerEvent.target.closest(".calendar-slot");
+  calendarPress = { x: pointerEvent.clientX, y: pointerEvent.clientY, slot, column, pointerId: pointerEvent.pointerId,
+    pointerType: pointerEvent.pointerType || "mouse", owner: pointerEvent.target.closest("[data-calendar-profile]") };
+  if (!slot) return;
+  if (calendarPress.pointerType === "mouse") {
+    if (calendarStartDrag(calendarPress)) pointerEvent.preventDefault();
+  } else {
+    const press = calendarPress;
+    press.timer = setTimeout(() => { if (calendarPress === press && calendarStartDrag(press)) press.lifted = true; }, CALENDAR_LONG_PRESS_MS);
+  }
 }
 
 function calendarPointerMove(pointerEvent) {
+  if (calendarPress && !calendarDrag) {
+    if (Math.abs(pointerEvent.clientX - calendarPress.x) > CALENDAR_TAP_SLOP_PX || Math.abs(pointerEvent.clientY - calendarPress.y) > CALENDAR_TAP_SLOP_PX) calendarClearPress();
+    return;
+  }
   if (!calendarDrag) return;
   const columnTop = calendarDrag.column.getBoundingClientRect().top;
   const length = calendarDrag.end - calendarDrag.start;
@@ -1688,30 +1788,46 @@ function calendarPointerMove(pointerEvent) {
   calendarDrag.slot.style.height = Math.max(22, ((calendarDrag.nextEnd - calendarDrag.nextStart) / 60) * CALENDAR_PIXELS_PER_HOUR).toFixed(1) + "px";
 }
 
-function calendarPointerUp() {
-  if (!calendarDrag) return;
-  const drag = calendarDrag;
-  calendarDrag = null;
-  drag.slot.classList.remove("dragging");
-  if (!drag.moved || (drag.nextStart === drag.start && drag.nextEnd === drag.end)) {
-    openCalendarSessionSummary(drag.id);
+function calendarPointerUp(pointerEvent) {
+  const press = calendarPress; calendarClearPress();
+  const drag = calendarEndDrag();
+  if (drag) {
+    const moved = drag.moved && !(drag.nextStart === drag.start && drag.nextEnd === drag.end);
+    /* A long press that never moved still means "open it". */
+    if (moved) { calendarSuppressClickUntil = Date.now() + 500; calendarApplyMove(drag.id, drag.nextStart, drag.nextEnd); }
+    else if (press && press.lifted) { calendarSuppressClickUntil = Date.now() + 500; openCalendarSessionSummary(drag.id); }
     return;
   }
-  calendarApplyMove(drag.id, drag.nextStart, drag.nextEnd);
+  /* Empty space, still finger: create here. Events open through the click handler. */
+  if (!press || press.slot || (pointerEvent && pointerEvent.type === "pointercancel")) return;
+  const day = press.column.getAttribute("data-calendar-day");
+  const top = press.y - press.column.getBoundingClientRect().top;
+  openCalendarSlotCreator(day, calendarMinutesFromTop(top), press.owner ? press.owner.dataset.calendarProfile : "");
+}
+function calendarPointerCancel() {
+  calendarClearPress();
+  if (calendarEndDrag()) renderCoachCalendarModule();
+}
+/* One click path for every block: tap, mouse click and keyboard Enter all land here. */
+function calendarSlotClick(clickEvent) {
+  const slot = clickEvent.target.closest(".calendar-slot"); if (!slot) return;
+  clickEvent.preventDefault();
+  if (Date.now() < calendarSuppressClickUntil) return;
+  openCalendarSessionSummary(slot.getAttribute("data-calendar-open"));
 }
 
 function bindCalendarGrid() {
-  /* Every grid on the page, not just the first. The client's own week is a second one, and
-     querySelector would have bound whichever happened to render first and left the other dead.
-     The client's grid is matched by its attribute, not by the canvas class: that class carries
-     the main calendar's border and background, which this panel does not want. */
+  /* Every grid on the page, not just the first. The client's own week is a second one.
+     It is matched by its attribute, not the canvas class, which carries the main border. */
   document.querySelectorAll(".calendar-canvas, [data-calendar-profile]").forEach((canvas) => {
     if (canvas.dataset.dragBound) return;
     canvas.dataset.dragBound = "yes";
     canvas.addEventListener("pointerdown", calendarPointerDown);
     canvas.addEventListener("pointermove", calendarPointerMove);
     canvas.addEventListener("pointerup", calendarPointerUp);
-    canvas.addEventListener("pointercancel", calendarPointerUp);
+    canvas.addEventListener("pointercancel", calendarPointerCancel);
+    canvas.addEventListener("click", calendarSlotClick);
+    canvas.addEventListener("contextmenu", (e) => { if (e.target.closest(".calendar-slot")) e.preventDefault(); });
   });
 }
 
@@ -1729,6 +1845,7 @@ function openCalendarSlotCreator(dayKeyValue, startMinutes, profileId) {
     const start = byId("calendarEventStart"), end = byId("calendarEventEnd");
     if (start) start.value = calendarHhMm(startMinutes);
     if (end) end.value = calendarHhMm(Math.min((CALENDAR_GRID_END_HOUR + 1) * 60, startMinutes + 60));
+    calendarUpdateClashNote();
     const client = profileId && byId("calendarEventClient");
     if (!client) return;
     /* Only if that client is really in the list. Setting an absent value silently selects

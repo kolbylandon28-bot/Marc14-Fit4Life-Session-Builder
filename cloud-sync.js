@@ -395,6 +395,12 @@
     }
   }
   window.fit4lifeCloudSendClientInvite = sendClientInvite;
+  // Bearer token for this app's own /api functions; never stored.
+  window.fit4lifeCloudAccessToken = async function () {
+    if (!cloudClient) return "";
+    const res = await cloudClient.auth.getSession();
+    return res && res.data && res.data.session ? res.data.session.access_token : "";
+  };
 
   window.fit4lifePublicSiteUrl = publicSiteUrl;
 

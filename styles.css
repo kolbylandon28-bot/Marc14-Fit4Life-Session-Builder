@@ -2793,3 +2793,29 @@ body:not(.coach-shell-on) .phone-only-help.show{display:inline-flex!important;al
 .insight-dot{width:8px;height:8px;border-radius:50%;margin-top:6px;background:var(--text-faint)}
 .insight-row.watch .insight-dot{background:var(--blue-bright);box-shadow:0 0 0 3px var(--blue-glow)}
 .insight-row.good .insight-dot{background:var(--blue-bright)}
+
+/* ---------- OUTSIDE CALENDARS (2026-12-14) ---------- */
+/* Personal events recede: hatched and quiet, so his own work reads first. */
+.calendar-event-chip.external,.calendar-slot.kind-external{border-style:dashed;border-left:4px solid var(--text-faint);color:var(--text-faint);
+  background:repeating-linear-gradient(135deg,var(--panel) 0 6px,color-mix(in srgb,var(--text-faint) 8%,var(--panel)) 6px 12px)}
+.calendar-connect{border-style:dashed}
+.calendar-feeds-dialog{max-width:520px}
+.calendar-feed-note{color:var(--text-faint);font-size:13px;line-height:1.45}
+.calendar-feed-form{display:grid;gap:6px;margin:12px 0}
+.calendar-feed-form input{min-height:44px}
+.calendar-feed-help{font-size:13px;color:var(--text-faint)}
+.calendar-feed-help ol{padding-left:18px;display:grid;gap:6px}
+.calendar-feed-list{list-style:none;padding:0;margin:8px 0;display:grid;gap:8px}
+.calendar-feed-list li{display:flex;gap:8px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:var(--r-sm)}
+.calendar-feed-list li>div{flex:1;min-width:0}
+.calendar-feed-list small{display:block;color:var(--text-faint);overflow-wrap:anywhere}
+.calendar-feed-error{color:#ef6b64}
+
+/* ---------- CALENDAR TOUCH + NOW (2026-12-14) ---------- */
+/* Fingers scroll over events; a long press lifts one (handled in JS). */
+.calendar-slot{touch-action:auto;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.calendar-slot.dragging{touch-action:none;box-shadow:0 8px 22px rgba(0,0,0,.45);transform:scale(1.02);z-index:5}
+.calendar-now{position:absolute;left:0;right:0;height:0;border-top:2px solid #ef6b64;z-index:4;pointer-events:none}
+.calendar-now::before{content:"";position:absolute;left:-5px;top:-6px;width:10px;height:10px;border-radius:50%;background:#ef6b64}
+.calendar-today-btn{min-height:44px;padding:0 14px}
+.calendar-clash-note{margin:8px 0;padding:9px 11px;border-radius:var(--r-sm);border:1px solid #f4bd4d;color:#f4bd4d;font-size:13px}
