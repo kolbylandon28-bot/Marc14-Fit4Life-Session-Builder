@@ -407,6 +407,23 @@
     return res && res.data && res.data.session ? res.data.session.access_token : "";
   };
 
+  // Message alerts: save or drop this device, and push a new message before the alert goes out.
+  window.fit4lifeCloudSavePushEndpoint = async function (endpoint) {
+    if (!cloudClient || !cloudUser) return false;
+    const res = await cloudClient.rpc("save_my_push_subscription", { push_endpoint: endpoint });
+    return !res.error && res.data === true;
+  };
+  window.fit4lifeCloudDropPushEndpoint = async function (endpoint) {
+    if (!cloudClient || !cloudUser) return false;
+    const res = await cloudClient.from("push_subscriptions").delete().eq("endpoint", endpoint);
+    return !res.error;
+  };
+  window.fit4lifeCloudFlushActivity = function () {
+    pendingScopes.add("activity");
+    persistPendingScopes();
+    return flushCloudSync("activity");
+  };
+
   window.fit4lifePublicSiteUrl = publicSiteUrl;
 
   async function loadBranches(force) {

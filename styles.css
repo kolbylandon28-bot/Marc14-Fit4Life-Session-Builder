@@ -2840,3 +2840,6 @@ button.calendar-allday{width:100%;min-height:26px;text-align:left;cursor:pointer
 .exercise-video-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 .ex-video-btn{margin-top:6px;align-self:flex-start}
 .library-source-badge.library-review-badge{background:transparent;color:var(--text);border:1px dashed currentColor}
+.active-demo.has-thumb{background:linear-gradient(rgba(0,0,0,.45),rgba(0,0,0,.6)),var(--demo-thumb) center/cover no-repeat,#0a0b0f;color:var(--text)}
+.active-demo.is-playing{position:relative;display:block;background:#000;cursor:default}
+.active-demo.is-playing iframe{position:absolute;inset:0;width:100%;height:100%;border:0}

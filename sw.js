@@ -1,5 +1,5 @@
-const CACHE_NAME = "fit4life-shell-2026-12-15-v261-safety";
-const ASSET_VERSION = "20261215-v261-safety";
+const CACHE_NAME = "fit4life-shell-2026-12-15-v264-alerts";
+const ASSET_VERSION = "20261215-v264-alerts";
 const SHELL = [
   "/",
   "/index.html",
@@ -54,6 +54,7 @@ const SHELL = [
   "/js/app/booking-import-ui.js?v=" + ASSET_VERSION,
   "/js/app/intro-video.js?v=" + ASSET_VERSION,
   "/js/app/exercise-video.js?v=" + ASSET_VERSION,
+  "/js/app/push-alerts.js?v=" + ASSET_VERSION,
   "/js/init.js?v=" + ASSET_VERSION,
   "/dark-rock-background-v2.jpg",
   "/theme-assets/journey-wordmark.png",
@@ -92,6 +93,25 @@ self.addEventListener("activate", (event) => {
 function canCache(response) {
   return response && response.ok && response.type === "basic";
 }
+
+// Message alerts carry no text: the message stays in the app.
+self.addEventListener("push", (event) => {
+  event.waitUntil(self.registration.showNotification("New message", {
+    body: "Open the app to read it.",
+    icon: "/theme-assets/oom-mark-192.png",
+    badge: "/theme-assets/oom-mark-192.png",
+    tag: "new-message",
+    renotify: true,
+    data: { url: "/" },
+  }));
+});
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((open) => {
+    const mine = open.find((c) => new URL(c.url).origin === self.location.origin);
+    return mine ? mine.focus() : self.clients.openWindow("/");
+  }));
+});
 
 self.addEventListener("fetch", (event) => {
   const request = event.request;

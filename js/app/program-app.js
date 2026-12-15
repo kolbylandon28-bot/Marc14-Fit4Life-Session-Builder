@@ -80,8 +80,33 @@ function updateClientRecoveryReminder(profile) {
   document.querySelectorAll("[data-client-recovery-badge]").forEach((badge) => badge.classList.remove("show"));
   return { active:false };
 }
+/* Client side: trainer messages newer than the last time this device opened Coach.
+   No mark yet: count trainer messages after the client's own last message. */
+const MESSAGE_READS_KEY = "fit4life_message_reads_v1";
+function messageReadMarks() {
+  try { const value = JSON.parse(localStorage.getItem(MESSAGE_READS_KEY) || "{}"); return value && typeof value === "object" ? value : {}; } catch (_) { return {}; }
+}
+function markClientMessagesRead(profileId) {
+  if (!profileId) return; const marks = messageReadMarks(); marks[profileId] = new Date().toISOString();
+  try { localStorage.setItem(MESSAGE_READS_KEY,JSON.stringify(marks)); } catch (_) {}
+}
+function clientUnreadMessageCount(profile) {
+  if (!profile) return 0;
+  const thread = loadClientMessages(profile.id), mark = messageReadMarks()[profile.id];
+  const ownLatest = thread.filter((m) => messageSenderRole(m) === "client").map((m) => String(m.createdAt || ""))[0] || "";
+  const since = mark || ownLatest;
+  return thread.filter((m) => messageSenderRole(m) !== "client" && String(m.createdAt || "") > since).length;
+}
+function syncClientMessageBadge(profile) {
+  const count = clientUnreadMessageCount(profile);
+  document.querySelectorAll("[data-client-message-badge]").forEach((badge) => { badge.textContent = count > 9 ? "9+" : String(count); badge.classList.toggle("show",count > 0); });
+  const tab = document.querySelector('[data-client-tab="coach"]');
+  if (tab) tab.setAttribute("aria-label",count ? "Coach, " + count + " new message" + (count === 1 ? "" : "s") : "Coach");
+  return count;
+}
 function renderClientAppView(view) {
   const profile = activeClientProfile(); if (!profile) { openClientWorkout(); return; }
+  if (view === "client-coach") markClientMessagesRead(profile.id);
   restoreClientSubTabState(profile);
   document.querySelectorAll(".client-avatar-shared").forEach((avatar) => avatar.textContent = clientInitials(profile));
   if (view === "client-home") renderClientHome(profile);
@@ -89,6 +114,7 @@ function renderClientAppView(view) {
   else if (view === "client-progress") renderClientProgress(profile);
   else if (view === "client-coach") renderClientCoach(profile);
   else if (view === "client-more") renderClientMore(profile);
+  syncClientMessageBadge(profile);
   updateClientRecoveryReminder(profile);
 }
 /* The hero said "Today’s workout" whatever the date. assignmentForClient picks the newest
@@ -545,9 +571,11 @@ function updateCoachAttentionItem(id,status) {
 function renderTrainerAttention() { return typeof trainerAttentionSnapshot === "function" ? trainerAttentionSnapshot() : null; }
 function sendClientMessage() {
   const profile = activeClientProfile(), input = byId('clientMessageInput'); if (!profile || !input || !input.value.trim()) return;
-  const identity = currentAccountIdentity(), messages = loadLocalArray(CLIENT_MESSAGES_KEY), body = input.value.trim();
-  messages.unshift({id:'message-' + Date.now(),profileId:profile.id,client:profile.name,from:'client',senderRole:'client',senderUserId:identity.id || '',senderName:profile.name,recipientRole:'trainer',recipientUserId:profile.assignedTrainerId || '',recipientName:profile.assignedTrainerName || 'Coaching team',body,createdAt:new Date().toISOString()});
-  if (!writeLocalArray(CLIENT_MESSAGES_KEY,messages,1000)) return false; input.value = ''; renderClientCoach(profile); renderTrainerAttention(); showToast('Message sent to ' + (profile.assignedTrainerName || 'your coaching team')); return true;
+  const identity = currentAccountIdentity(), messages = loadLocalArray(CLIENT_MESSAGES_KEY), body = input.value.trim(), messageId = 'message-' + Date.now();
+  messages.unshift({id:messageId,profileId:profile.id,client:profile.name,from:'client',senderRole:'client',senderUserId:identity.id || '',senderName:profile.name,recipientRole:'trainer',recipientUserId:profile.assignedTrainerId || '',recipientName:profile.assignedTrainerName || 'Coaching team',body,createdAt:new Date().toISOString()});
+  if (!writeLocalArray(CLIENT_MESSAGES_KEY,messages,1000)) return false; input.value = ''; renderClientCoach(profile); renderTrainerAttention(); showToast('Message sent to ' + (profile.assignedTrainerName || 'your coaching team'));
+  if (typeof notifyMessageSent === 'function') notifyMessageSent(profile.id,messageId);
+  return true;
 }
 function renderClientCoach(profile) {
   const out = byId('clientCoachContent'); if (!out) return; const assignment = assignmentForClient(profile.id), messages = loadClientMessages(profile.id), checkins = weeklyCheckInsForProfile(profile.id), recoveryFollowUps = recoveryFollowUpsForProfile(profile.id), recoveryStatus = recoveryFollowUpStatus(profile), pain = loadProgress().filter((entry) => (entry.profileId === profile.id || clientMatches(entry.client,profile.name)) && (entry.type === 'pain' || entry.type === 'substitution' && entry.data && entry.data.reason === 'discomfort'));
@@ -614,10 +642,11 @@ async function openClientPasswordDialog() {
 }
 function renderClientMore(profile) {
   const out = byId('clientMoreContent'), trainerPreview = trainerClientPreviewActive(), assignment = assignmentForClient(profile.id), session = clientAssignedSession(assignment,profile), showPlateMath = clientSessionUsesLoadedBar(session); if (!out) return;
-  out.innerHTML = '<div class="client-grid">' + clientAccountCardHtml(profile,trainerPreview) + (typeof clientConsultationClientCardHtml === 'function' ? clientConsultationClientCardHtml(profile,trainerPreview) : '') + '<section class="client-card wide" id="client-more-tools"><div class="client-section-label">Workout help</div><h3>Only the tools that support your current workout</h3><p>Rest timing is already built into the active workout. Your trainer handles max-strength estimates and programming decisions.</p><div class="client-grid client-more-tool-grid"><div class="client-action-row"><span><b>RPE / RIR guide</b><span>Understand how hard each working set should feel.</span></span><button class="small-btn" onclick="openTools(\'rpe\')">Open guide</button></div>'
+  out.innerHTML = '<div class="client-grid">' + clientAccountCardHtml(profile,trainerPreview) + (!trainerPreview && typeof pushAlertsCardHtml === 'function' ? '<section class="client-card wide">' + pushAlertsCardHtml() + '</section>' : '') + (typeof clientConsultationClientCardHtml === 'function' ? clientConsultationClientCardHtml(profile,trainerPreview) : '') + '<section class="client-card wide" id="client-more-tools"><div class="client-section-label">Workout help</div><h3>Only the tools that support your current workout</h3><p>Rest timing is already built into the active workout. Your trainer handles max-strength estimates and programming decisions.</p><div class="client-grid client-more-tool-grid"><div class="client-action-row"><span><b>RPE / RIR guide</b><span>Understand how hard each working set should feel.</span></span><button class="small-btn" onclick="openTools(\'rpe\')">Open guide</button></div>'
     + (showPlateMath ? '<div class="client-action-row"><span><b>Plate calculator</b><span>Your current workout uses loaded bar equipment.</span></span><button class="small-btn" onclick="openTools(\'plate\')">Open calculator</button></div>' : '') + '</div></section>'
     + '<section class="client-card wide"><div class="client-section-label">Exercise guidance</div><h3>Cues and substitutions appear where you need them</h3><p>Open your workout to see the coach’s instructions, prior performance, set-by-set logging, and safe replacement options for each movement.</p><div class="tool-actions"><button class="small-btn" onclick="openClientTab(\'program\')">Open my workout</button></div></section>'
     + '<section class="client-card wide"><div class="client-section-label">' + (trainerPreview ? 'Owner preview controls' : 'Account & settings') + '</div><div class="client-action-row"><span><b>' + escapeHtml(profile.name) + '</b><span>@' + escapeHtml(profileUsername(profile)) + ' · ' + EXP_LABEL(profile.experience) + '</span></span><button class="small-btn" onclick="' + (trainerPreview ? 'exitTrainerClientPreview()' : 'fit4lifeCloudSignOut()') + '">' + (trainerPreview ? 'Return to owner workspace' : 'Sign out') + '</button></div><p style="margin-top:10px">' + (trainerPreview ? 'You are signed in as an owner and viewing this selected client’s live experience. Use the preview selector above to switch clients.' : 'This client account opens only its connected profile. All approved trainers may review this record and cover normal coaching work; a primary coach, when assigned, leads routine follow-up. When cloud status says “Saved across devices,” workouts, completed sets, messages, check-ins, and progress are synchronized.') + '</p></section></div>';
+  if (typeof refreshPushAlertsCards === 'function') refreshPushAlertsCards();
 }
 function openClientPainReport() {
   const profile = activeClientProfile(); if (!profile) return;
@@ -1073,7 +1102,8 @@ function renderActiveWorkoutInner() {
   else if (draft) { load.value = draft.load || ""; reps.value = draft.reps || ""; }
   else { if (recommendation && recommendation.load) load.value = recommendation.load; const target = plannedRepTarget(rx,exercise); if (target) reps.value = target; }
   const row = el('div','active-set-row' + (bodyweightOnly ? ' bodyweight' : cardioOnly ? ' cardio' : '') + (saved ? ' saved' : '')); row.append(el('div','active-set-number','Set ' + nextUnset)); if (!bodyweightOnly && !cardioOnly) row.append(activeSetField(weightFieldLabel(exercise),load,'active-weight')); row.append(activeSetField(cardioOnly ? 'Minutes / distance' : bodyweightOnly ? 'Reps / seconds' : 'Reps',reps,'active-reps'),activeSetField('Effort',effort,'active-effort')); const save = el('button','small-btn primary',saved ? 'Update result' : 'Log & continue'); save.dataset.wt = 'log-set'; save.onclick = () => saveActiveSet(exercise,nextUnset,saved && saved.id,bodyweightOnly,cardioOnly,recommendation && recommendation.unit || previous && previous.unit || 'lb'); const skip = el('button','small-btn',saved ? 'Saved' : 'Skip set'); skip.dataset.wt = 'skip-set'; skip.disabled = Boolean(saved); skip.onclick = () => skipCurrentActiveSet(); row.append(save,skip);
-  const demoBlock = exercise.video ? '<div class="active-demo"><div><div style="font-size:34px">▶</div><b>Demonstration video</b><span>Tap to play</span></div></div>' : '';
+  const demoThumb = exercise.video && typeof exerciseVideoThumb === 'function' ? exerciseVideoThumb(exercise.video) : '';
+  const demoBlock = exercise.video ? '<div class="active-demo' + (demoThumb ? ' has-thumb' : '') + '"' + (demoThumb ? ' style="--demo-thumb:url(' + demoThumb + ')"' : '') + '><div><div style="font-size:34px">▶</div><b>Demonstration video</b><span>Tap to play</span></div></div>' : '';
   const card = '<article class="active-exercise-card"><header class="active-exercise-head"><div class="client-section-label">' + escapeHtml(unit.block.title) + '</div><h1>' + escapeHtml(exercise.name) + '</h1><p>' + escapeHtml(ZONE_LABELS[exercise.zone] || exercise.zone) + ' · ' + escapeHtml(unit.type === 'superset' ? 'Optional paired block' : 'Straight sets') + '</p></header>' + demoBlock + pair + calibrationCapture + '<div class="active-cue"><b>Coaching cue</b><p>' + escapeHtml(exercise.cue || 'Use controlled technique and stop if pain changes the movement.') + '</p></div><div class="active-prescription"><div><span>Sets</span><b>' + planned + '</b></div><div><span>Reps</span><b>' + escapeHtml(rx.reps || 'Coach set') + '</b></div><div><span>Tempo</span><b>' + escapeHtml(rx.tempo || 'Controlled') + '</b></div><div><span>RPE / RIR</span><b>' + escapeHtml(rx.rpe || 'Coach set') + '</b></div><div><span>Rest</span><b>' + escapeHtml(rx.rest || 'As needed') + '</b></div></div><div class="active-previous">Previous performance · ' + escapeHtml(previous ? (previous.load == null ? previous.unit === 'bodyweight' ? 'Bodyweight' : 'Completed' : previous.load + ' ' + previous.unit) + (previous.reps == null ? '' : ' × ' + previous.reps) : 'No previous result') + '</div>' + history + setSelector + '<div class="active-set-list" id="activeSetMount"></div><div class="active-tools"><button class="small-btn" data-wt="add-warmup-set" onclick="addActiveWarmupSet()">+ Warm-up set</button><button class="small-btn" data-wt="add-working-set" onclick="addActiveWorkingSet()">+ Working set</button><button class="small-btn" data-wt="defer-exercise" onclick="deferCurrentActiveExercise()">Come back to this</button><button class="small-btn" data-wt="replace-exercise" onclick="replaceActiveExercise()">Replace exercise</button><button class="small-btn" data-wt="record-note" onclick="recordActiveNote()">Record note</button><button class="small-btn danger" data-wt="workout-report-pain" onclick="openClientPainReport()">Report pain</button><button class="small-btn" data-wt="skip-exercise" onclick="skipCurrentActiveExercise()">Skip exercise</button></div>' + (!unitDone ? '<div class="active-progress-lock">The next exercise stays locked until every current set is logged or intentionally skipped. Skips are saved for your trainer instead of disappearing.</div>' : '') + '<div class="tool-actions" style="padding:0 20px 20px;justify-content:space-between"><button class="small-btn" onclick="moveActiveUnit(-1)" ' + (activeWorkout.unitIndex === 0 ? 'disabled' : '') + '>Previous</button><button class="small-btn primary" data-wt="' + (activeWorkout.unitIndex === units.length - 1 ? 'finish-workout' : 'continue-unit') + '" onclick="moveActiveUnit(1)" ' + (!unitDone ? 'disabled title="Write down or skip every round on this exercise first, then this button turns on."' : '') + '>' + (activeWorkout.unitIndex === units.length - 1 ? 'Finish workout' : 'Continue') + '</button></div></article>';
   const readinessToday = data.session.readinessToday, activeGoal = goalContractFor(data.profile);
   const readinessBanner = readinessToday ? '<section class="active-readiness-banner"><div class="active-readiness-score">' + escapeHtml(readinessToday.score) + '</div><div class="active-readiness-copy"><b>' + escapeHtml(readinessToday.title || 'Today’s readiness adjustment') + '</b><p>' + escapeHtml((readinessToday.changes || []).join(' · ') || 'The assigned workout is being used as written.') + '</p><small>Today only · the coach-approved program is unchanged</small></div><span>Pre-workout check</span></section>' : '';
@@ -1116,7 +1146,7 @@ function renderActiveWorkoutInner() {
   const demo = out.querySelector('.active-demo');
   if (demo && exercise.video && /^https:\/\//i.test(exercise.video)) {
     demo.setAttribute('role','button'); demo.setAttribute('tabindex','0'); demo.setAttribute('aria-label','Open demonstration video for ' + exercise.name);
-    demo.onclick = () => openExerciseVideo(exercise.video, exercise.name);
+    demo.onclick = () => playExerciseVideoInline(demo, exercise.video, exercise.name);
     demo.onkeydown = (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); demo.click(); } };
   }
   if (exercise.instructions) {
@@ -1546,7 +1576,9 @@ function renderCoachSettings(out) {
     if (owner && (typeof window.fit4lifeModuleEnabled !== 'function' || window.fit4lifeModuleEnabled('booking_import'))) panels += trainerLinksPanelHtml();
     if (typeof inviteEmailTestPanelHtml === "function") panels += inviteEmailTestPanelHtml();
   }
+  if (coachSettingsTab === "account" && typeof pushAlertsCardHtml === 'function') panels += '<section class="coach-module-card" style="grid-column:1/-1">' + pushAlertsCardHtml() + '</section>';
   out.innerHTML = tabs + panels;
+  if (typeof refreshPushAlertsCards === 'function') refreshPushAlertsCards();
   // The arrivals list fetches, so it can only run once its panel is in the document.
   if (coachSettingsTab === "imports" && typeof refreshBookingArrivals === "function") refreshBookingArrivals();
 }
@@ -1896,7 +1928,9 @@ function sendTrainerMessage(profileId,inputId,sourceCheckInId) {
   if (sourceCheckInId && !markClientCheckInReviewed(sourceCheckInId,body)) return null;
   if (byId('coachModuleContent') && openCoachDestination.current === 'messages') renderCoachModule('messages');
   if (byId('trainerReport') && selectedTrainerClient) renderTrainerAnalysis(selectedTrainerClient);
-  renderTrainerAttention(); showToast('Message sent to ' + profile.name + ' as ' + identity.displayName); return record;
+  renderTrainerAttention(); showToast('Message sent to ' + profile.name + ' as ' + identity.displayName);
+  if (typeof notifyMessageSent === 'function') notifyMessageSent(profile.id,record.id);
+  return record;
 }
 function replyToClientMessage(profileId) {
   const profile = loadProfiles().find((item) => item.id === profileId); if (!profile) return null;

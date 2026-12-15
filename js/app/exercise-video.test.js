@@ -18,9 +18,9 @@ check("embeds use privacy mode and keep a start time", () => {
 const lib = read("js/engine/exercise-library.js"), links = lib.match(/video: "[^"]+"/g) || [];
 const bad = links.map((l) => l.slice(8, -1)).filter((u) => !id(u));
 check("every library video link plays in the app (" + links.length + " links)", () => assert.deepStrictEqual(bad, []));
-check("the live workout no longer opens a new tab", () => {
+check("the live workout plays in its own tile, not a new tab or second window", () => {
   const app = read("js/app/program-app.js");
-  assert.ok(/demo\.onclick = \(\) => openExerciseVideo\(exercise\.video, exercise\.name\)/.test(app));
+  assert.ok(/demo\.onclick = \(\) => playExerciseVideoInline\(demo, exercise\.video, exercise\.name\)/.test(app));
   assert.ok(!/window\.open\(exercise\.video/.test(app));
 });
 check("trainer session plan and library get a Video button", () => {
@@ -32,5 +32,12 @@ check("security rule frames YouTube privacy mode and nothing else", () => {
   assert.ok(/frame-src https:\/\/www\.youtube-nocookie\.com;/.test(csp)); assert.ok(/frame-ancestors 'none'/.test(csp));
 });
 check("script is loaded and cached offline", () => { assert.ok(/js\/app\/exercise-video\.js\?v=/.test(read("index.html"))); assert.ok(/\/js\/app\/exercise-video\.js\?v=/.test(read("sw.js"))); });
+check("the tile shows the video's own thumbnail, and only YouTube's image host is allowed", () => {
+  const thumb = vm.runInContext("exerciseVideoThumb('https://www.youtube.com/shorts/bCxq4zMHpzs')", ctx);
+  assert.strictEqual(thumb, "https://i.ytimg.com/vi/bCxq4zMHpzs/hqdefault.jpg");
+  assert.strictEqual(vm.runInContext("exerciseVideoThumb('https://vimeo.com/1')", ctx), "");
+  const csp = /"Content-Security-Policy",\s*"value": "([^"]+)"/.exec(read("vercel.json"))[1];
+  assert.ok(/img-src [^;]*https:\/\/i\.ytimg\.com;/.test(csp));
+});
 console.log("\n" + passed + " passed, " + failed + " failed");
 process.exit(failed ? 1 : 0);

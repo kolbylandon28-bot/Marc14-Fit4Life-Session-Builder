@@ -23,6 +23,20 @@ function exerciseVideoEmbedUrl(url) {
   const start = exerciseVideoStart(url);
   return "https://www.youtube-nocookie.com/embed/" + id + "?autoplay=1&playsinline=1&rel=0" + (start ? "&start=" + start : "");
 }
+function exerciseVideoThumb(url) {
+  const id = exerciseVideoId(url); return id ? "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg" : "";
+}
+// The live workout plays in its own tile; no second window.
+function playExerciseVideoInline(holder, url, name) {
+  const embed = exerciseVideoEmbedUrl(url);
+  if (!embed || !holder) return openExerciseVideo(url, name);
+  const label = name ? escapeHtml(name) : "Demonstration";
+  holder.innerHTML = '<iframe title="' + label + ' video" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>';
+  holder.querySelector("iframe").src = embed;
+  holder.classList.add("is-playing"); holder.removeAttribute("role"); holder.removeAttribute("tabindex");
+  holder.onclick = null; holder.onkeydown = null;
+  return true;
+}
 function closeExerciseVideo() {
   const overlay = document.getElementById("exerciseVideoOverlay"); if (!overlay) return;
   const frame = overlay.querySelector("iframe"); if (frame) frame.src = "about:blank";
