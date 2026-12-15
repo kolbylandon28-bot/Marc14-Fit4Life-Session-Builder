@@ -238,9 +238,11 @@
   ]);
 
   function isolateSensitiveCacheForUser(userId, role, organizationId) {
+    const PERSON_SAFE_KEYS = new Set(["fit4life_calendar_feeds_v1", "fit4life_calendar_feed_cache_v1"]);
     const scope = String(userId || "") + "|" + String(organizationId || "");
     let previous = "";
     try { previous = localStorage.getItem(ACCOUNT_CACHE_OWNER_KEY) || ""; } catch (_) {}
+    const samePerson = Boolean(userId) && previous.split("|")[0] === String(userId);
     if (previous && previous !== scope) {
       /* This used to wipe only the keys listed in CLOUD_KEYS, so any key nobody remembered to
          add survived a branch change. Seven did - including one holding a branch's real client
@@ -252,6 +254,9 @@
       keys.forEach((key) => {
         if (!key || key.indexOf("fit4life") !== 0) return;
         if (BRANCH_SAFE_KEYS.has(key)) return;
+        /* A person's own outside calendars follow them between branches; another person
+           signing in on this device still loses them. */
+        if (samePerson && PERSON_SAFE_KEYS.has(key)) return;
         try { localStorage.removeItem(key); } catch (_) {}
       });
       /* InBody scan files are body-composition records and live outside localStorage, so the

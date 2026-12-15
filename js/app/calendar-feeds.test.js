@@ -71,7 +71,7 @@ api.saveCalendarFeedCache({ on: { rows: [{ id: "external:on:1" }] }, off: { rows
 t("a hidden calendar is not drawn", api.externalCalendarEvents().map((e) => e.id), ["external:on:1"]);
 
 const sync = fs.readFileSync(path.join(__dirname, "../../cloud-sync.js"), "utf8");
-t("personal calendars are never in the cloud upload list", /calendar_feed/.test(sync), false);
+t("personal calendars are never in the cloud upload list", /calendar_feed/.test(/const CLOUD_KEYS = \{[\s\S]*?\};/.exec(sync)[0]), false);
 t("the drag code refuses outside events", /event\.source === "external"\) return false/.test(cal), true);
 t("the time grid is allowed to place them", /CALENDAR_PLACED_TYPES = [^\n]*"external"/.test(cal), true);
 t("its date keys still come from calendarDateKey", (src.match(/calendarDateKey\(/g) || []).length >= 2 && !/padStart\(2, "0"\) \+ "-"/.test(src), true);

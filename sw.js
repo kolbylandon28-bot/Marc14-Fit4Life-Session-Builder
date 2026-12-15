@@ -1,5 +1,5 @@
-const CACHE_NAME = "fit4life-shell-2026-12-14-v253-calendar-touch";
-const ASSET_VERSION = "20261214-v253-calendar-touch";
+const CACHE_NAME = "fit4life-shell-2026-12-15-v255-untimed";
+const ASSET_VERSION = "20261215-v255-untimed";
 const SHELL = [
   "/",
   "/index.html",

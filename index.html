@@ -27,7 +27,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="manifest" href="manifest.webmanifest?v=20261214-v253-calendar-touch">
+<link rel="manifest" href="manifest.webmanifest?v=20261215-v255-untimed">
 <link rel="icon" href="theme-assets/oom-mark-512.png" type="image/png">
 <link rel="apple-touch-icon" href="theme-assets/oom-mark-512.png">
 <title>Of Our Making — Training Platform</title>
@@ -37,7 +37,7 @@
 (function(){var m="platform";try{var g=new URLSearchParams(location.search).get("gym");if(g&&String(g).trim())m="branch";}catch(_){}
 document.documentElement.setAttribute("data-gate-identity",m);})();
 </script>
-<link rel="stylesheet" href="styles.css?v=20261214-v253-calendar-touch">
+<link rel="stylesheet" href="styles.css?v=20261215-v255-untimed">
 <style>
 .branch-switcher{position:relative;flex:0 0 auto}
 .branch-switcher-btn{display:inline-flex;align-items:center;gap:7px;max-width:210px;border:1px solid var(--line);background:var(--slate-2);color:var(--text-dim);border-radius:7px;padding:8px 10px;font:700 11px var(--display);letter-spacing:.06em;text-transform:uppercase;cursor:pointer;transition:border-color .16s ease,color .16s ease}
@@ -1120,6 +1120,7 @@ document.documentElement.setAttribute("data-gate-identity",m);})();
       <div class="editor-section-body"><div class="compact-grid">
       <div class="compact-field" data-tiers-only><label for="profileEditTier">Membership tier</label><select id="profileEditTier" onchange="syncProfileEditorTierDefault()"><option value="">Not set</option></select><span class="storage-note">Calibration workouts are built for Flex clients. Filled in automatically once the booking export is connected.</span></div>
       <div class="compact-field" data-tiers-only><label for="profileEditSessionsPerWeek">Sessions per week</label><select id="profileEditSessionsPerWeek"><option value="">Not set</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></div>
+      <div class="compact-field"><label for="profileEditGroup">Client group</label><input id="profileEditGroup" list="profileEditGroupOptions" placeholder="e.g. Journey" autocomplete="off"><datalist id="profileEditGroupOptions"></datalist></div>
       <div class="compact-field"><label for="profileEditPrimary">Primary goal</label><select id="profileEditPrimary"></select></div>
       <div class="compact-field"><label for="profileEditSecondary">Secondary goal</label><select id="profileEditSecondary"></select></div>
       <div class="compact-field"><label for="profileEditStyle">Default training route</label><select id="profileEditStyle"><option value="auto">Best match for goal</option><option value="resistance">Resistance focused</option><option value="mixed">Weights + cardio</option><option value="cardio">Cardio focused</option><option value="performance">Speed + power</option><option value="recovery">Easy cardio + mobility</option><option value="mobility">Mobility only</option></select></div>
@@ -1400,44 +1401,44 @@ document.documentElement.setAttribute("data-gate-identity",m);})();
   </div>
 </div>
 
-<script src="vendor/supabase-js-2.110.9.js?v=20261214-v253-calendar-touch"></script>
-<script src="cloud-sync.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/engine/exercise-library.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/engine/session-engine.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/engine/programming-context.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/engine/session-builders.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/engine/personalization.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/engine/booking-import.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/app/navigation.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/app/program-app.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/app/client-insights.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/app/calendar-feeds.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/app/forms.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/engine/generation.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/app/rendering.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/app/calculations-timers.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/engine/multiweek-programs.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/app/readiness-progress.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/app/client-consultation.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/trainer/client-phase-track.js?v=20261214-v253-calendar-touch"></script>
-  <script src="js/trainer/trainer-hub.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/app/branch-identity.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/trainer/coaching-support.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/app/role-governance.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/app/action-calendar.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/app/workout-feedback-reports.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/app/booking-import-ui.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/app/trainer-audits.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/app/area-art.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/app/training-locations.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/app/branch-switcher.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/app/work-areas.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/app/area-tools.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/app/walkthrough.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/app/intro-video.js?v=20261214-v253-calendar-touch"></script>
+<script src="vendor/supabase-js-2.110.9.js?v=20261215-v255-untimed"></script>
+<script src="cloud-sync.js?v=20261215-v255-untimed"></script>
+<script src="js/engine/exercise-library.js?v=20261215-v255-untimed"></script>
+<script src="js/engine/session-engine.js?v=20261215-v255-untimed"></script>
+<script src="js/engine/programming-context.js?v=20261215-v255-untimed"></script>
+<script src="js/engine/session-builders.js?v=20261215-v255-untimed"></script>
+<script src="js/engine/personalization.js?v=20261215-v255-untimed"></script>
+<script src="js/engine/booking-import.js?v=20261215-v255-untimed"></script>
+<script src="js/app/navigation.js?v=20261215-v255-untimed"></script>
+<script src="js/app/program-app.js?v=20261215-v255-untimed"></script>
+<script src="js/app/client-insights.js?v=20261215-v255-untimed"></script>
+<script src="js/app/calendar-feeds.js?v=20261215-v255-untimed"></script>
+<script src="js/app/forms.js?v=20261215-v255-untimed"></script>
+<script src="js/engine/generation.js?v=20261215-v255-untimed"></script>
+<script src="js/app/rendering.js?v=20261215-v255-untimed"></script>
+<script src="js/app/calculations-timers.js?v=20261215-v255-untimed"></script>
+<script src="js/engine/multiweek-programs.js?v=20261215-v255-untimed"></script>
+<script src="js/app/readiness-progress.js?v=20261215-v255-untimed"></script>
+<script src="js/app/client-consultation.js?v=20261215-v255-untimed"></script>
+<script src="js/trainer/client-phase-track.js?v=20261215-v255-untimed"></script>
+  <script src="js/trainer/trainer-hub.js?v=20261215-v255-untimed"></script>
+<script src="js/app/branch-identity.js?v=20261215-v255-untimed"></script>
+<script src="js/trainer/coaching-support.js?v=20261215-v255-untimed"></script>
+<script src="js/app/role-governance.js?v=20261215-v255-untimed"></script>
+<script src="js/app/action-calendar.js?v=20261215-v255-untimed"></script>
+<script src="js/app/workout-feedback-reports.js?v=20261215-v255-untimed"></script>
+<script src="js/app/booking-import-ui.js?v=20261215-v255-untimed"></script>
+<script src="js/app/trainer-audits.js?v=20261215-v255-untimed"></script>
+<script src="js/app/area-art.js?v=20261215-v255-untimed"></script>
+<script src="js/app/training-locations.js?v=20261215-v255-untimed"></script>
+<script src="js/app/branch-switcher.js?v=20261215-v255-untimed"></script>
+<script src="js/app/work-areas.js?v=20261215-v255-untimed"></script>
+<script src="js/app/area-tools.js?v=20261215-v255-untimed"></script>
+<script src="js/app/walkthrough.js?v=20261215-v255-untimed"></script>
+<script src="js/app/intro-video.js?v=20261215-v255-untimed"></script>
 <!-- Last before init.js on purpose: the router has to be the outermost show() wrapper. -->
-<script src="js/trainer/week-planner.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/app/router.js?v=20261214-v253-calendar-touch"></script>
-<script src="js/init.js?v=20261214-v253-calendar-touch"></script>
+<script src="js/trainer/week-planner.js?v=20261215-v255-untimed"></script>
+<script src="js/app/router.js?v=20261215-v255-untimed"></script>
+<script src="js/init.js?v=20261215-v255-untimed"></script>
 </body>
 </html>

@@ -112,8 +112,18 @@ const repoKeys = allKeysInRepo();
 t("the repo actually uses fit4life_ keys", repoKeys.length > 5, true);
 const survivors = runWipe(repoKeys).remaining.filter((k) => k !== "fit4life_account_cache_owner_v1");
 const KEEP = ["fit4life_active_branch_v1", "fit4life_gym_brand_v1", "fit4life_gym_equipment_v1",
-  "fit4life_pending_signup_v1", "fit4life_portal_slug_v1"];
+  "fit4life_pending_signup_v1", "fit4life_portal_slug_v1",
+  /* kept only when the SAME person changes branch; checked above */
+  "fit4life_calendar_feeds_v1", "fit4life_calendar_feed_cache_v1"];
 t("every key in the repo is wiped or deliberately kept", survivors.filter((k) => !KEEP.includes(k)), []);
+
+/* A person's own outside calendars follow them between their branches, never to someone else. */
+const FEEDS = ["fit4life_calendar_feeds_v1", "fit4life_calendar_feed_cache_v1", "fit4life_profiles_v1"];
+t("same person, new branch: their calendars stay, client data goes",
+  runWipe(FEEDS, { from: "userA|orgA", to: "userA|orgB" }).remaining.filter((k) => k !== "fit4life_account_cache_owner_v1"),
+  ["fit4life_calendar_feed_cache_v1", "fit4life_calendar_feeds_v1"]);
+t("different person: their calendars go too",
+  runWipe(FEEDS, { from: "userA|orgA", to: "userB|orgA" }).remaining.filter((k) => k !== "fit4life_account_cache_owner_v1"), []);
 
 console.log("\n" + pass + " passed, " + fail + " failed");
 process.exit(fail ? 1 : 0);

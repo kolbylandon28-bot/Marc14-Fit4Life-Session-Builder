@@ -202,6 +202,14 @@ function loadCalendarAudit() { return loadLocalArray(CALENDAR_AUDIT_KEY); }
 function loadCalendarNotices() { return loadLocalArray(CALENDAR_NOTICES_KEY); }
 function loadWorkoutRequests() { return loadLocalArray(WORKOUT_REQUESTS_KEY); }
 function calendarProfile(profileId) { return loadProfiles().find((profile) => profile.id === profileId) || null; }
+/* A client group is who pays or where they come from (Journey, a future employer).
+   Free text, matched case-blind, so a new employer needs no code. */
+function clientGroupName(value) { return String(value || "").trim().replace(/\s+/g, " ").slice(0, 40); }
+function clientGroupNames() {
+  const seen = new Map();
+  loadProfiles().forEach((p) => { const name = clientGroupName(p.clientGroup); if (name && !seen.has(name.toLowerCase())) seen.set(name.toLowerCase(), name); });
+  return [...seen.values()].sort((a,b) => a.localeCompare(b));
+}
 function calendarTier(profile) { return membershipTierId(profile) || "unset"; }
 function calendarTierLabel(tierId) { return tierId && MEMBERSHIP_TIERS[tierId] ? MEMBERSHIP_TIERS[tierId].label : "No tier set"; }
 function calendarTierShort(tierId) { return tierId && MEMBERSHIP_TIERS[tierId] ? MEMBERSHIP_TIERS[tierId].short : "\u2014"; }
@@ -758,6 +766,7 @@ function calendarScopeBarHtml() {
     + '<div class="chips">'
     + chip(!coachCalendarState.hideShifts, "Trainer shifts", "toggleCalendarLayer('shifts')")
     + chip(!coachCalendarState.hideClients, "Client schedule", "toggleCalendarLayer('clients')")
+    + (calendarIdentity().id ? chip(coachCalendarState.trainer === calendarIdentity().id, "Only mine", "toggleCalendarLayer('mine')") : "")
     + (typeof loadCalendarFeeds === "function" && loadCalendarFeeds().length ? chip(!coachCalendarState.hideExternal, "My calendars", "toggleCalendarLayer('external')") : "")
     + (typeof openCalendarFeeds === "function" ? '<button type="button" class="chip calendar-connect" onclick="openCalendarFeeds()">+ Connect a calendar</button>' : "")
     + '</div>'
@@ -771,6 +780,7 @@ function calendarScopeBarHtml() {
 function toggleCalendarLayer(which) {
   if (which === "shifts") coachCalendarState.hideShifts = !coachCalendarState.hideShifts;
   else if (which === "external") coachCalendarState.hideExternal = !coachCalendarState.hideExternal;
+  else if (which === "mine") { const me = calendarIdentity().id; coachCalendarState.trainer = coachCalendarState.trainer === me ? "" : me; }
   else coachCalendarState.hideClients = !coachCalendarState.hideClients;
   renderCoachCalendarModule();
 }
@@ -807,6 +817,13 @@ function calendarEventsHere(events) {
   const people = new Map(loadProfiles().map((profile) => [profile.id, profile]));
   return source.filter((event) => calendarEventInArea(event, key, event.profileId ? (people.get(event.profileId) || null) : null));
 }
+function calendarGroupMatches(event, profile) {
+  const want = coachCalendarState.group; if (!want) return true;
+  /* Shifts and outside calendars belong to no client group; they stay visible. */
+  if (!event.profileId) return true;
+  const group = clientGroupName(profile && profile.clientGroup).toLowerCase();
+  return want === "__none" ? !group : group === want.toLowerCase();
+}
 function calendarEventMatches(event) {
   const profile = calendarProfile(event.profileId);
   const hour = event.startTime ? Number(String(event.startTime).split(":")[0]) : -1;
@@ -817,10 +834,11 @@ function calendarEventMatches(event) {
   if (coachCalendarState.hideClients && CALENDAR_CLIENT_TYPES.includes(event.type)) return false;
   if (!calendarEventInArea(event, coachCalendarState.area, profile)) return false;
   return (!coachCalendarState.client || event.profileId === coachCalendarState.client)
-    && (!coachCalendarState.trainer || (coachCalendarState.trainer === "__shared" ? !event.trainerId : event.trainerId === coachCalendarState.trainer))
+    && (!coachCalendarState.trainer || event.source === "external" || (coachCalendarState.trainer === "__shared" ? !event.trainerId : event.trainerId === coachCalendarState.trainer))
     && (!coachCalendarState.type || event.type === coachCalendarState.type)
     && (!coachCalendarState.status || event.status === coachCalendarState.status)
     && (!coachCalendarState.tier || calendarTier(profile) === coachCalendarState.tier)
+    && calendarGroupMatches(event, profile)
     && timeMatches;
 }
 /* ---------- solo-day follow-up ---------- */
@@ -1279,8 +1297,8 @@ function calendarMinutes(value) {
 function calendarAttendedEvents(events) {
   return (events || []).filter((event) => CALENDAR_PLACED_TYPES.includes(event.type) && calendarMinutes(event.startTime) != null);
 }
-function calendarHourColumnHtml() {
-  let rows = "";
+function calendarHourColumnHtml(allDaySlots) {
+  let rows = allDaySlots ? '<div class="calendar-hours-allday">No time</div>' : "";
   for (let hour = CALENDAR_GRID_START_HOUR; hour <= CALENDAR_GRID_END_HOUR; hour++) {
     const label = (hour % 12 === 0 ? 12 : hour % 12) + (hour < 12 ? "am" : "pm");
     rows += '<div class="calendar-hour"><span>' + label + '</span></div>';
@@ -1377,6 +1395,17 @@ function calendarPlacedEventHtml(event, layout) {
     + '<small>' + escapeHtml(event.startTime || "") + (typeLabel ? " \u00b7 " + typeLabel : "")
     + (event.workout ? " \u00b7 \u25b8 " + escapeHtml(event.workout.title || "workout ready") : "") + '</small></button>';
 }
+/* How many untimed slots the tallest day needs: at most 3, the last one becoming "+N more". */
+const CALENDAR_ALLDAY_MAX = 3, CALENDAR_ALLDAY_CHIP_PX = 30;
+function calendarAllDaySlots(dateKeys, events, types) {
+  const most = Math.max(0, ...dateKeys.map((key) => (events || []).filter((event) => event.date === key
+    && types.includes(event.type) && calendarMinutes(event.startTime) == null).length));
+  return Math.min(CALENDAR_ALLDAY_MAX, most);
+}
+function calendarAllDayStyle(slots) { return slots ? ' style="--calendar-allday-h:' + (slots * CALENDAR_ALLDAY_CHIP_PX + 8) + 'px"' : ''; }
+/* The main calendar also shows solo workouts, as untimed items only: a workout has a
+   day, not an hour, so it never takes a slot in the grid. */
+const CALENDAR_MAIN_TYPES = CALENDAR_PLACED_TYPES.concat(["workout"]);
 function calendarDayColumnHtml(dateKey, events, label, options) {
   const settings = options || {};
   const types = settings.types || CALENDAR_PLACED_TYPES;
@@ -1388,12 +1417,19 @@ function calendarDayColumnHtml(dateKey, events, label, options) {
     .sort((a, b) => calendarMinutes(a.startTime) - calendarMinutes(b.startTime));
   const untimed = pool.filter((event) => calendarMinutes(event.startTime) == null);
   const height = (CALENDAR_GRID_END_HOUR - CALENDAR_GRID_START_HOUR + 1) * CALENDAR_PIXELS_PER_HOUR;
-  const chips = untimed.map((event) => '<span class="calendar-allday type-' + escapeHtml(event.type) + '" title="'
-    + escapeHtml(event.title || "") + '">' + escapeHtml(event.title || "Workout") + '</span>').join("");
+  const slots = Number(settings.allDaySlots) || 0;
+  const shown = slots && untimed.length > slots ? untimed.slice(0, slots - 1) : untimed;
+  const chipText = (event) => (settings.showClient && event.client ? event.client + " \u00b7 " : "") + (event.title || "Workout");
+  const chips = shown.map((event) => '<button type="button" class="calendar-allday type-' + escapeHtml(event.type)
+    + '" data-calendar-open="' + escapeHtml(event.id) + '" title="' + escapeHtml(chipText(event)) + '">' + escapeHtml(chipText(event)) + '</button>').join("")
+    + (shown.length < untimed.length ? '<button type="button" class="calendar-allday calendar-allday-more" onclick="setCoachCalendarAnchor(\'' + escapeHtml(dateKey) + '\',\'agenda\')">+'
+      + (untimed.length - shown.length) + ' more</button>' : '');
   return '<div class="calendar-daycol">' + (label ? '<div class="calendar-daycol-head">' + label + '</div>' : '')
     /* Opt-out, not opt-in: a caller that forgets this silently drops every dated-but-untimed
        workout, which is what the trainer week and day views were doing. */
-    + (settings.allDayRow !== false && chips ? '<div class="calendar-allday-row">' + chips + '</div>' : '')
+    /* Every day in a grid gets the same band height, so 9am is level across the week and
+       nothing untimed sits beside the 5am label. */
+    + (settings.allDayRow !== false && slots ? '<div class="calendar-allday-row">' + chips + '</div>' : '')
     + '<div class="calendar-daycol-body" style="height:' + height + 'px" data-calendar-day="' + escapeHtml(dateKey) + '">'
     + calendarBandsHtml(dateKey, events)
     + (dateKey === calendarDateKey(new Date()) ? '<div class="calendar-now" aria-hidden="true" style="top:' + calendarTopFor(calendarNowMinutes()).toFixed(1) + 'px"></div>' : '')
@@ -1412,6 +1448,7 @@ function shiftClientCalendar(days) {
   if (typeof renderTrainerHub === "function") renderTrainerHub(selectedTrainerClient || "");
   return false;
 }
+let clientWeekSlots = 0;
 function clientWeekCalendarHtml(profile) {
   if (!profile) return "";
   const anchor = calendarDate(clientCalendarAnchor || calendarDateKey(new Date()));
@@ -1427,13 +1464,15 @@ function clientWeekCalendarHtml(profile) {
     + '<div class="tool-actions"><button class="mini-btn" onclick="return shiftClientCalendar(-7)">\u2039</button>'
     + '<button class="mini-btn" onclick="return shiftClientCalendar(0)">This week</button>'
     + '<button class="mini-btn" onclick="return shiftClientCalendar(7)">\u203a</button></div></div>'
-    + '<div class="calendar-timegrid week client" data-calendar-profile="' + escapeHtml(profile.id) + '"><div class="calendar-timegrid-body">' + calendarHourColumnHtml()
+    + (() => { const keys = days.map(calendarDateKey); clientWeekSlots = calendarAllDaySlots(keys, week, CLIENT_CALENDAR_TYPES); return ""; })()
+    + '<div class="calendar-timegrid week client" data-calendar-profile="' + escapeHtml(profile.id) + '"><div class="calendar-timegrid-body"' + calendarAllDayStyle(clientWeekSlots) + '>' + calendarHourColumnHtml(clientWeekSlots)
     + days.map((date) => { const key = calendarDateKey(date);
         return calendarDayColumnHtml(key,week,'<span' + (key === today ? ' class="is-today"' : '') + '>'
           + escapeHtml(date.toLocaleDateString([],{weekday:"short"})) + ' ' + date.getDate() + '</span>',
-          { types:CLIENT_CALENDAR_TYPES, emptyLabel:"\u2014", allDayRow:true }); }).join("")
+          { types:CLIENT_CALENDAR_TYPES, emptyLabel:"\u2014", allDaySlots:clientWeekSlots }); }).join("")
     + '</div></div></section>';
 }
+let dayViewSlots = 0;
 function calendarGridHtml(events) {
   const anchor = calendarDate(coachCalendarState.anchor), today = calendarDateKey(new Date());
   if (coachCalendarState.view === "day") {
@@ -1441,8 +1480,9 @@ function calendarGridHtml(events) {
     return '<section class="calendar-timegrid"><div class="calendar-timegrid-head"><b>'
       + escapeHtml(calendarDateLabel(dateKey,{weekday:"long",month:"long",day:"numeric"})) + '</b>'
       + '<button class="mini-btn" onclick="openCalendarEventEditor(\'\',\'' + dateKey + '\')">+ Schedule</button></div>'
-      + '<div class="calendar-timegrid-body">' + calendarHourColumnHtml()
-      + calendarDayColumnHtml(dateKey,events,"") + '</div></section>';
+      + (() => { dayViewSlots = calendarAllDaySlots([dateKey], events, CALENDAR_MAIN_TYPES); return ""; })()
+      + '<div class="calendar-timegrid-body"' + calendarAllDayStyle(dayViewSlots) + '>' + calendarHourColumnHtml(dayViewSlots)
+      + calendarDayColumnHtml(dateKey,events,"",{ types:CALENDAR_MAIN_TYPES, allDaySlots:dayViewSlots, showClient:true }) + '</div></section>';
   }
   if (coachCalendarState.view === "legacyday") {
     const dateKey = calendarDateKey(anchor), dayEvents = events.filter((event) => event.date === dateKey);
@@ -1460,10 +1500,12 @@ function calendarGridHtml(events) {
   if (coachCalendarState.view === "week") {
     const weekStart = calendarStartOfWeek(anchor);
     const weekDays = Array.from({length:7},(_,index) => calendarAddDays(weekStart,index));
-    return '<section class="calendar-timegrid week"><div class="calendar-timegrid-body">' + calendarHourColumnHtml()
+    const slots = calendarAllDaySlots(weekDays.map(calendarDateKey), events, CALENDAR_MAIN_TYPES);
+    return '<section class="calendar-timegrid week"><div class="calendar-timegrid-body"' + calendarAllDayStyle(slots) + '>' + calendarHourColumnHtml(slots)
       + weekDays.map((date) => { const key = calendarDateKey(date);
           return calendarDayColumnHtml(key,events,'<span' + (key === today ? ' class="is-today"' : '') + '>'
-            + escapeHtml(date.toLocaleDateString([],{weekday:"short"})) + ' ' + date.getDate() + '</span>'); }).join("")
+            + escapeHtml(date.toLocaleDateString([],{weekday:"short"})) + ' ' + date.getDate() + '</span>',
+            { types:CALENDAR_MAIN_TYPES, allDaySlots:slots, showClient:true }); }).join("")
       + '</div></section>';
   }
   const start = calendarStartOfWeek(anchor), days = Array.from({length:7},(_,index) => calendarAddDays(start,index));
@@ -1569,7 +1611,7 @@ function renderCoachCalendarModule() {
   const profiles = loadProfiles(), trainers = calendarTrainerOptions(), tiers = [...new Set(profiles.map(calendarTier))].filter(Boolean).sort((a,b) => calendarTierLabel(a).localeCompare(calendarTierLabel(b))), allEvents = allCoachCalendarEvents().concat(typeof externalCalendarEvents === "function" ? externalCalendarEvents() : []), events = allEvents.filter(calendarEventMatches);
   const upcoming = events.filter((event) => calendarDate(event.date) >= calendarDate(calendarDateKey(new Date())) && !["cancelled","completed"].includes(event.status)).length, missed = events.filter((event) => event.status === "missed").length;
   const views = ["day","week","month","agenda"].map((view) => '<button class="calendar-view-btn ' + (coachCalendarState.view === view ? "on" : "") + '" onclick="setCoachCalendarView(\'' + view + '\')">' + view[0].toUpperCase() + view.slice(1) + '</button>').join("");
-  out.innerHTML = '<section class="coach-module-card operational-calendar"><div class="calendar-topbar"><div><span class="client-section-label">Operational calendar</span><h3>' + escapeHtml(calendarRangeLabel()) + '</h3><p>Appointments, assigned workouts, and coaching follow-ups share one schedule. Shared clients remain visible to every approved trainer.</p></div><div class="tool-actions"><button class="small-btn" onclick="setCoachCalendarAnchor(\'' + calendarDateKey(new Date()) + '\')">Today</button><button class="small-btn primary" onclick="openCalendarEventEditor()">+ Schedule</button></div></div><div class="calendar-stats"><div><b>' + upcoming + '</b><span>Upcoming</span></div><div><b>' + missed + '</b><span>Missed / follow-up</span></div><div><b>' + events.filter((event) => event.type === "workout").length + '</b><span>Assigned workouts</span></div><div><b>' + events.filter((event) => event.type === "appointment").length + '</b><span>Appointments</span></div></div><div class="calendar-controls"><div class="calendar-range-controls"><button onclick="moveCoachCalendar(-1)" aria-label="Previous">‹</button><button onclick="moveCoachCalendar(1)" aria-label="Next">›</button><button class="calendar-today-btn" onclick="setCoachCalendarAnchor(calendarDateKey(new Date()))">Today</button><strong>' + escapeHtml(calendarRangeLabel()) + '</strong></div><div class="calendar-view-toggle">' + views + '</div></div><div class="calendar-filters">' + calendarFilterSelect("calendarClientFilter","Clients","client",profiles.map((profile) => [profile.id,profile.name])) + calendarFilterSelect("calendarTrainerFilter","Trainers","trainer",[["__shared","Coaching team / unassigned"],...trainers.map((trainer) => [trainer.id,trainer.name])]) + calendarFilterSelect("calendarTypeFilter","Types","type",calendarTypeFilterEntries()) + calendarFilterSelect("calendarStatusFilter","Statuses","status",Object.entries(CALENDAR_STATUS_LABELS)) + (calendarUsesTiers() ? calendarFilterSelect("calendarTierFilter","Tiers","tier",tiers.map((tier) => [tier,calendarTierLabel(tier)])) : '') + calendarFilterSelect("calendarTimeFilter","Times","time",[["all_day","All-day items"],["morning","Morning · before noon"],["afternoon","Afternoon · noon–5 PM"],["evening","Evening · after 5 PM"]]) + '</div>' + calendarScopeBarHtml() + volunteerSyncNoteHtml() + '<div class="calendar-canvas">' + dailyPrepPanelHtml() + weeklyBalancePanelHtml(membershipWeekStartKey(coachCalendarState.anchor),allEvents) + calendarGridHtml(events) + '</div></section>';
+  out.innerHTML = '<section class="coach-module-card operational-calendar"><div class="calendar-topbar"><div><span class="client-section-label">Operational calendar</span><h3>' + escapeHtml(calendarRangeLabel()) + '</h3><p>Appointments, assigned workouts, and coaching follow-ups share one schedule. Shared clients remain visible to every approved trainer.</p></div><div class="tool-actions"><button class="small-btn" onclick="setCoachCalendarAnchor(\'' + calendarDateKey(new Date()) + '\')">Today</button><button class="small-btn primary" onclick="openCalendarEventEditor()">+ Schedule</button></div></div><div class="calendar-stats"><div><b>' + upcoming + '</b><span>Upcoming</span></div><div><b>' + missed + '</b><span>Missed / follow-up</span></div><div><b>' + events.filter((event) => event.type === "workout").length + '</b><span>Assigned workouts</span></div><div><b>' + events.filter((event) => event.type === "appointment").length + '</b><span>Appointments</span></div></div><div class="calendar-controls"><div class="calendar-range-controls"><button onclick="moveCoachCalendar(-1)" aria-label="Previous">‹</button><button onclick="moveCoachCalendar(1)" aria-label="Next">›</button><button class="calendar-today-btn" onclick="setCoachCalendarAnchor(calendarDateKey(new Date()))">Today</button><strong>' + escapeHtml(calendarRangeLabel()) + '</strong></div><div class="calendar-view-toggle">' + views + '</div></div><div class="calendar-filters">' + calendarFilterSelect("calendarClientFilter","Clients","client",profiles.map((profile) => [profile.id,profile.name])) + calendarFilterSelect("calendarTrainerFilter","Trainers","trainer",[["__shared","Coaching team / unassigned"],...trainers.map((trainer) => [trainer.id,trainer.name])]) + calendarFilterSelect("calendarTypeFilter","Types","type",calendarTypeFilterEntries()) + calendarFilterSelect("calendarStatusFilter","Statuses","status",Object.entries(CALENDAR_STATUS_LABELS)) + (calendarUsesTiers() ? calendarFilterSelect("calendarTierFilter","Tiers","tier",tiers.map((tier) => [tier,calendarTierLabel(tier)])) : '') + (clientGroupNames().length ? calendarFilterSelect("calendarGroupFilter","Groups","group",clientGroupNames().map((name) => [name,name]).concat([["__none","No group"]])) : '') + calendarFilterSelect("calendarTimeFilter","Times","time",[["all_day","All-day items"],["morning","Morning · before noon"],["afternoon","Afternoon · noon–5 PM"],["evening","Evening · after 5 PM"]]) + '</div>' + calendarScopeBarHtml() + volunteerSyncNoteHtml() + '<div class="calendar-canvas">' + dailyPrepPanelHtml() + weeklyBalancePanelHtml(membershipWeekStartKey(coachCalendarState.anchor),allEvents) + calendarGridHtml(events) + '</div></section>';
   bindCalendarGrid();
   // Slots carry the event id in a data attribute rather than an inline handler.
   /* Blocks open through bindCalendarGrid's one click handler; a second one here opened two dialogs. */
@@ -1810,7 +1852,7 @@ function calendarPointerCancel() {
 }
 /* One click path for every block: tap, mouse click and keyboard Enter all land here. */
 function calendarSlotClick(clickEvent) {
-  const slot = clickEvent.target.closest(".calendar-slot"); if (!slot) return;
+  const slot = clickEvent.target.closest(".calendar-slot, .calendar-allday[data-calendar-open]"); if (!slot) return;
   clickEvent.preventDefault();
   if (Date.now() < calendarSuppressClickUntil) return;
   openCalendarSessionSummary(slot.getAttribute("data-calendar-open"));
