@@ -692,6 +692,7 @@ function saveClientPainReport() {
      but may not have been at this rack when it happened. */
   const record = addProgressEntry({type:"pain",profileId:profile.id,client:profile.name,sessionId:activeWorkout && activeWorkout.sessionId || "",label:info.label,value:INJURY_LABELS[area] || area,note:(exercise ? exercise + " · " : "") + (details || info.action),data});
   if (!record) return null;
+  if (typeof notifyEvent === "function" && window.fit4lifeCloudRole === "client") notifyEvent("pain",profile.id,record.id,profile.assignedTrainerId);
   if (data.safetyHold && activeWorkout) {
     const current = activeAssignmentAndSession(), unit = current.session && activeWorkoutUnits(current.session,activeWorkout.shortened)[activeWorkout.unitIndex], activeExercise = unit && (unit.items[activeWorkout.pairIndex] || unit.items[0]);
     if (activeExercise) {

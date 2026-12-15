@@ -607,7 +607,8 @@ function loadAssignedWorkouts() {
   catch (_) { return []; }
 }
 function writeAssignedWorkouts(items) {
-  try { localStorage.setItem(ASSIGNED_WORKOUTS_KEY,JSON.stringify(items)); return true; }
+  const before = typeof notifyNewAssignments === "function" ? loadAssignedWorkouts() : null;
+  try { localStorage.setItem(ASSIGNED_WORKOUTS_KEY,JSON.stringify(items)); if (before) notifyNewAssignments(before,items); return true; }
   catch (_) { showToast("This browser could not save the assigned workout"); return false; }
 }
 function assignmentSessionIds(assignment) {

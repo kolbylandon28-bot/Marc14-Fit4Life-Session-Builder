@@ -408,9 +408,10 @@
   };
 
   // Message alerts: save or drop this device, and push a new message before the alert goes out.
-  window.fit4lifeCloudSavePushEndpoint = async function (endpoint) {
+  window.fit4lifeCloudSavePushEndpoint = async function (endpoint, keys) {
     if (!cloudClient || !cloudUser) return false;
-    const res = await cloudClient.rpc("save_my_push_subscription", { push_endpoint: endpoint });
+    const k = keys || {};
+    const res = await cloudClient.rpc("save_my_push_subscription", { push_endpoint: endpoint, push_p256dh: k.p256dh || null, push_auth: k.auth || null });
     return !res.error && res.data === true;
   };
   window.fit4lifeCloudDropPushEndpoint = async function (endpoint) {
@@ -418,10 +419,11 @@
     const res = await cloudClient.from("push_subscriptions").delete().eq("endpoint", endpoint);
     return !res.error;
   };
-  window.fit4lifeCloudFlushActivity = function () {
-    pendingScopes.add("activity");
+  window.fit4lifeCloudFlushActivity = function (scope) {
+    const s = scope === "plan" ? "plan" : "activity";
+    pendingScopes.add(s);
     persistPendingScopes();
-    return flushCloudSync("activity");
+    return flushCloudSync(s);
   };
 
   window.fit4lifePublicSiteUrl = publicSiteUrl;

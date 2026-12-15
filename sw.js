@@ -1,5 +1,5 @@
-const CACHE_NAME = "fit4life-shell-2026-12-15-v264-alerts";
-const ASSET_VERSION = "20261215-v264-alerts";
+const CACHE_NAME = "fit4life-shell-2026-12-15-v265-alerts";
+const ASSET_VERSION = "20261215-v265-alerts";
 const SHELL = [
   "/",
   "/index.html",
@@ -96,12 +96,18 @@ function canCache(response) {
 
 // Message alerts carry no text: the message stays in the app.
 self.addEventListener("push", (event) => {
-  event.waitUntil(self.registration.showNotification("New message", {
-    body: "Open the app to read it.",
+  let note = {};
+  try { note = event.data ? event.data.json() : {}; } catch (_) { note = {}; }
+  const kind = /^[a-z]{1,20}$/.test(note.kind || "") ? note.kind : "message";
+  const title = typeof note.title === "string" && note.title ? note.title.slice(0, 60) : "New message";
+  const body = typeof note.body === "string" && note.body ? note.body.slice(0, 140) : "Open the app to read it.";
+  event.waitUntil(self.registration.showNotification(title, {
+    body,
     icon: "/theme-assets/oom-mark-192.png",
     badge: "/theme-assets/oom-mark-192.png",
-    tag: "new-message",
+    tag: "alert-" + kind,
     renotify: true,
+    requireInteraction: kind === "pain",
     data: { url: "/" },
   }));
 });

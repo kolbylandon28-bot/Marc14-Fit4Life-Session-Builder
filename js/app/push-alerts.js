@@ -1,5 +1,5 @@
-/* Message alerts. A device signs up with the browser's push address only (no email, no phone).
-   The alert says "New message" and nothing else; the message stays in the app. */
+/* Alerts. A device signs up with the browser's push address and lock keys only (no email, no phone).
+   Alerts name what happened ("New check-in"), never who or what was said. */
 function pushAlertsSupported() {
   return typeof navigator !== "undefined" && "serviceWorker" in navigator
     && typeof window !== "undefined" && "PushManager" in window && "Notification" in window;
@@ -19,6 +19,11 @@ async function currentPushSubscription() {
   const reg = await navigator.serviceWorker.ready;
   return reg.pushManager.getSubscription();
 }
+function pushSubscriptionKeys(sub) {
+  const json = sub && typeof sub.toJSON === "function" ? sub.toJSON() : {};
+  return json.keys || {};
+}
+let pushKeysResaved = false;
 async function enablePushAlerts() {
   if (!pushAlertsSupported()) return false;
   const permission = await Notification.requestPermission();
@@ -29,9 +34,9 @@ async function enablePushAlerts() {
     const reg = await navigator.serviceWorker.ready;
     const sub = await reg.pushManager.getSubscription()
       || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pushKeyBytes(config.publicKey) });
-    const saved = typeof window.fit4lifeCloudSavePushEndpoint === "function" && await window.fit4lifeCloudSavePushEndpoint(sub.endpoint);
+    const saved = typeof window.fit4lifeCloudSavePushEndpoint === "function" && await window.fit4lifeCloudSavePushEndpoint(sub.endpoint, pushSubscriptionKeys(sub));
     if (!saved) throw new Error("Sign in first, then turn alerts on.");
-    if (typeof showToast === "function") showToast("Message alerts are on for this device");
+    if (typeof showToast === "function") showToast("Alerts are on for this device");
     return true;
   } catch (error) {
     if (typeof showToast === "function") showToast(error && error.message || "Alerts could not be turned on");
@@ -45,13 +50,13 @@ async function disablePushAlerts() {
       if (typeof window.fit4lifeCloudDropPushEndpoint === "function") await window.fit4lifeCloudDropPushEndpoint(sub.endpoint);
       await sub.unsubscribe();
     }
-    if (typeof showToast === "function") showToast("Message alerts are off for this device");
+    if (typeof showToast === "function") showToast("Alerts are off for this device");
   } catch (_) {
     if (typeof showToast === "function") showToast("Alerts could not be turned off");
   } finally { refreshPushAlertsCards(); }
 }
 function pushAlertsCardHtml() {
-  return '<div class="push-alerts" data-push-alerts-card><b>Message alerts</b><p>Checking this device…</p></div>';
+  return '<div class="push-alerts" data-push-alerts-card><b>Alerts</b><p>Checking this device…</p></div>';
 }
 async function refreshPushAlertsCards() {
   const cards = document.querySelectorAll("[data-push-alerts-card]");
@@ -66,26 +71,43 @@ async function refreshPushAlertsCards() {
   } else {
     let sub = null; try { sub = await currentPushSubscription(); } catch (_) {}
     if (sub && Notification.permission === "granted") {
-      text = "On for this device. The alert only says “New message”; the message stays in the app.";
+      // Devices that turned alerts on before alert text existed: save their keys once.
+      if (!pushKeysResaved && typeof window.fit4lifeCloudSavePushEndpoint === "function") { pushKeysResaved = true; window.fit4lifeCloudSavePushEndpoint(sub.endpoint, pushSubscriptionKeys(sub)).catch(() => {}); }
+      text = "On for this device. Alerts say what happened, like “New message” or “Pain reported”, never who or what was said.";
       button = '<button type="button" class="small-btn" onclick="disablePushAlerts()">Turn off</button>';
     } else {
-      text = "Get a phone or computer alert when you have a new message. Nothing is collected but this device's alert address.";
-      button = '<button type="button" class="small-btn primary" onclick="enablePushAlerts()">Turn on message alerts</button>';
+      text = "Get a phone or computer alert for new messages and other updates from your " + (typeof cloudRoleForAlerts === "function" && cloudRoleForAlerts() === "client" ? "trainer" : "clients") + ". Nothing is collected but this device's alert address.";
+      button = '<button type="button" class="small-btn primary" onclick="enablePushAlerts()">Turn on alerts</button>';
     }
   }
-  cards.forEach((card) => { card.innerHTML = "<b>Message alerts</b><p>" + text + "</p>" + (button ? '<div class="tool-actions">' + button + "</div>" : ""); });
+  cards.forEach((card) => { card.innerHTML = "<b>Alerts</b><p>" + text + "</p>" + (button ? '<div class="tool-actions">' + button + "</div>" : ""); });
 }
-/* After a message is saved: push it to the cloud, then ask the server to alert the other side. */
-async function notifyMessageSent(profileId, messageId) {
+function cloudRoleForAlerts() { return String(window.fit4lifeCloudRole || ""); }
+/* After something is saved: push it to the cloud, then ask the server to alert the other side.
+   kind: message | checkin | pain | request | assignment */
+async function notifyEvent(kind, profileId, itemId, trainerHint) {
   try {
-    if (!profileId || !messageId || typeof window.fit4lifeCloudAccessToken !== "function") return false;
-    if (typeof window.fit4lifeCloudFlushActivity === "function") await window.fit4lifeCloudFlushActivity();
+    if (!profileId || !itemId || typeof window.fit4lifeCloudAccessToken !== "function" || !window.fit4lifeCloudOrganizationId) return false;
+    if (typeof window.fit4lifeCloudFlushActivity === "function") await window.fit4lifeCloudFlushActivity(kind === "assignment" ? "plan" : "activity");
     const token = await window.fit4lifeCloudAccessToken(); if (!token) return false;
     const res = await fetch("/api/notify-message", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-      body: JSON.stringify({ profileId, messageId, organizationId: window.fit4lifeCloudOrganizationId || "" }),
+      body: JSON.stringify({ kind, profileId, itemId, trainerHint: trainerHint || "", organizationId: window.fit4lifeCloudOrganizationId }),
     });
     return res.ok;
   } catch (_) { return false; }
+}
+function notifyMessageSent(profileId, messageId) { return notifyEvent("message", profileId, messageId); }
+/* New workouts: one alert per client per save, only for fresh "assigned" items. */
+function notifyNewAssignments(before, after) {
+  const role = cloudRoleForAlerts(); if (role !== "owner" && role !== "trainer") return;
+  const seen = new Set((before || []).map((a) => a && a.id));
+  const cutoff = Date.now() - 60 * 60 * 1000, first = {};
+  (after || []).forEach((a) => {
+    if (!a || !a.id || seen.has(a.id) || a.status !== "assigned" || !a.profileId || first[a.profileId]) return;
+    const at = Date.parse(a.assignedAt || a.createdAt || ""); if (!(at > cutoff)) return;
+    first[a.profileId] = a.id;
+  });
+  Object.keys(first).slice(0, 10).forEach((profileId) => { notifyEvent("assignment", profileId, first[profileId]); });
 }

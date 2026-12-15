@@ -503,8 +503,10 @@ function requestNextWorkout(note) {
   const profile = activeClientProfile(); if (!profile || trainerClientPreviewActive()) return showToast("Client workout requests are available from a signed-in client account");
   const pending = loadWorkoutRequests().find((request) => request.profileId === profile.id && request.status === "pending");
   if (pending) return showToast("Your coaching team already has this workout request");
-  const requests = loadWorkoutRequests(); requests.unshift({id:"request-" + Date.now(),profileId:profile.id,client:profile.name,note:String(note || "I am ready for my next workout."),status:"pending",createdAt:new Date().toISOString()});
-  writeLocalArray(WORKOUT_REQUESTS_KEY,requests,500); renderClientProgram(profile); renderTrainerAttention(); showToast("Workout request sent to " + (profile.assignedTrainerName || "your coaching team"));
+  const requestId = "request-" + Date.now(), requests = loadWorkoutRequests(); requests.unshift({id:requestId,profileId:profile.id,client:profile.name,note:String(note || "I am ready for my next workout."),status:"pending",createdAt:new Date().toISOString()});
+  writeLocalArray(WORKOUT_REQUESTS_KEY,requests,500);
+  if (typeof notifyEvent === "function" && window.fit4lifeCloudRole === "client") notifyEvent("request",profile.id,requestId,profile.assignedTrainerId);
+  renderClientProgram(profile); renderTrainerAttention(); showToast("Workout request sent to " + (profile.assignedTrainerName || "your coaching team"));
 }
 
 function ensureCalendarEventDialog() {
