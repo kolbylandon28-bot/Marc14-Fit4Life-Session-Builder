@@ -268,7 +268,8 @@ function consultationExerciseMatches(text) {
     }
     for (const form of forms) {
       if (form.length < 4) continue;
-      const partial = named.filter(([, name]) => name.includes(form));
+      // Word start only: "love" must not match "pullover".
+      const partial = named.filter(([, name]) => (" " + name).includes(" " + form));
       if (partial.length) return partial;
     }
     return [];

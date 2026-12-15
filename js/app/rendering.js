@@ -760,6 +760,12 @@ function renderExercise(session, block, bi, ei, ex, sessionRef, partnerKey) {
   }
 
   if (ex.cue) main.appendChild(el("div", "ex-cue", ex.cue));
+  if (ex.video && typeof openExerciseVideo === "function") {
+    const play = el("button", "small-btn ex-video-btn", "\u25b6 Video"); play.type = "button";
+    play.setAttribute("aria-label", "Play demonstration video for " + ex.name);
+    play.addEventListener("click", () => openExerciseVideo(ex.video, ex.name));
+    main.appendChild(play);
+  }
   if (ex.purpose) main.appendChild(el("div","exercise-purpose","Why it is here · " + ex.purpose));
   if (ex.progressionGuidance && ex.position === "primary") main.appendChild(el("div","progression-note",ex.progressionGuidance));
 
@@ -1138,7 +1144,7 @@ function renderSwapOptions() {
     const pattern = byId('swapPatternFilter').value, region = byId('swapRegionFilter').value, zone = byId('swapZoneFilter').value, safeOnly = byId('swapSafetyFilter').value === 'safe';
     options = options.filter((exercise) => (!pattern || exercise.pattern === pattern) && (!region || exercise.region === region) && (!zone || exercise.zone === zone) && (!safeOnly || !exerciseConstraintIssues(exercise,session.spec,session.spec.age).some((issue) => issue.hard)));
   }
-  if (search) options = options.filter((e) => [e.name,e.pattern,e.region,ZONE_LABELS[e.zone] || e.zone,...(e.muscles || [])].join(' ').toLowerCase().includes(search));
+  if (search) options = options.filter((e) => (typeof movementMatchesQuery === "function" && movementMatchesQuery(e,search)) || [e.name,e.pattern,e.region,ZONE_LABELS[e.zone] || e.zone,...(e.muscles || [])].join(' ').toLowerCase().includes(search));
   const list = byId("exerciseSwapOptions");
   list.innerHTML = "";
   byId("swapResultSummary").textContent = options.length + (options.length === 1 ? " exercise" : " exercises") + " shown" + (addMode ? " for " + block.title : "");

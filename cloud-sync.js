@@ -605,9 +605,35 @@
   function syncFrontDoorSignupVisibility() {
     const open = Boolean(portalOrganizationId);
     try {
-      document.querySelectorAll('[data-auth-mode="signup"],[data-branch-signup]')
-        .forEach((node) => { node.style.display = open ? "" : "none"; });
+      document.querySelectorAll('[data-auth-mode="signup"],[data-branch-signup]').forEach((node) => {
+        /* Client sign-up routes itself by email (routeSignupByEmail); trainer requests still need a branch link. */
+        const clientEntry = typeof node.getAttribute === "function"
+          && (node.getAttribute("data-auth-mode") === "signup" || /'signup'/.test(node.getAttribute("onclick") || ""));
+        node.style.display = open || clientEntry ? "" : "none";
+      });
     } catch (_) {}
+  }
+
+  /* Plain address, no branch link: ask each branch the same yes/no its own link already
+     answers ("is this address on your client list?") and continue in the single one that
+     says yes. Never the null-target form, which would search every branch at once. */
+  const ROUTABLE_BRANCH_SLUGS = ["fit-4-life", "of-our-making"];
+  async function routeSignupByEmail(email) {
+    if (!cloudClient || portalOrganizationId) return { routed: Boolean(portalOrganizationId), matches: 0 };
+    const hits = [];
+    for (const slug of ROUTABLE_BRANCH_SLUGS) {
+      const found = await cloudClient.rpc("resolve_gym_portal", { requested_slug: slug, requested_hostname: null });
+      const context = !found.error && Array.isArray(found.data) ? found.data[0] : null;
+      if (!context || !context.organization_id) continue;
+      const onFile = await cloudClient.rpc("fit4life_email_is_preapproved", { check_email: email, target_organization: context.organization_id });
+      if (!onFile.error && onFile.data === true) hits.push(context);
+    }
+    if (hits.length !== 1) return { routed: false, matches: hits.length };
+    /* Branch only, not its branding: signed out stays Of Our Making until sign-in. */
+    portalOrganizationId = hits[0].organization_id;
+    portalOrganizationSlug = hits[0].slug || "";
+    portalPublicRegistrationEnabled = hits[0].public_registration_enabled !== false;
+    return { routed: true, matches: 1 };
   }
 
   function applyPortalContext(context) {
@@ -2468,8 +2494,14 @@
        anon, and reads a null target_organization as "search EVERY organization" - so an
        unresolved branch turns the front door into a platform-wide oracle on any address. */
     if (!portalOrganizationId) {
-      authMessage("This link does not name a gym, so the account cannot be created. Ask your trainer for their gym's link.", true);
-      return false;
+      authMessage("Finding your trainer\u2026", false);
+      const route = await routeSignupByEmail(email);
+      if (!route.routed) {
+        authMessage(route.matches > 1
+          ? "This address is with more than one gym. Use the sign-up link your trainer sent you."
+          : "Your trainer has not added this address yet. Check the spelling, or ask them to add you.", true);
+        return false;
+      }
     }
     /* Signing up is trainer-initiated: the address has to already be on file as a client.
        A typo then dies here instead of becoming a convincing-looking row in the approval

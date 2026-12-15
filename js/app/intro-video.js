@@ -84,8 +84,11 @@ function openIntroVideo(options) {
 }
 
 /* True when the intro is showing. The caller resumes from onDone. */
+/* The video is FIT4LIFE's own; other branches never see it. */
+function introVideoForBranch() { return String(window.fit4lifeCloudOrganizationSlug || "") === "fit-4-life"; }
 function maybePlayIntroVideo(profile, onDone) {
   if ((window.fit4lifeCloudRole || "") !== "client") return false;
+  if (!introVideoForBranch()) return false;
   if (!profile || !profile.id) return false;
   if (introVideoOpen()) return true;
   if (introVideoSeen(profile.id)) return false;

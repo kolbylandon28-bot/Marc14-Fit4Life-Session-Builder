@@ -1000,6 +1000,7 @@ function clientAssistanceMarkup() {
 }
 function introVideoCardHtml() {
   if (typeof replayIntroVideo !== "function") return "";
+  if (typeof introVideoForBranch === "function" && !introVideoForBranch()) return "";
   return '<button class="wt-card wt-card-video" type="button" data-intro-video>'
     + '<b>Watch the FIT 4 LIFE intro</b><span>A short welcome video. Under a minute.</span></button>';
 }

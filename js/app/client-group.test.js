@@ -40,5 +40,20 @@ check("the Journey check script writes nothing", () => {
   const sql = fs.readFileSync(path.join(__dirname, "../../JOURNEY-FOLD-1-LOOK-ONLY.sql"), "utf8").toLowerCase().replace(/--.*$/gm, "");
   assert.ok(!/\b(delete|update|insert|drop|alter|truncate)\b/.test(sql));
 });
+const hub = fs.readFileSync(path.join(__dirname, "../trainer/trainer-hub.js"), "utf8");
+const groupMatch = new Function("clientGroupName", lift(hub, "trainerGroupMatches") + "return trainerGroupMatches;")((v) => String(v || "").trim().replace(/\s+/g, " ").slice(0, 40));
+check("client list: no group chosen shows everyone", () => assert.ok(groupMatch({ clientGroup: "" }, "") && groupMatch(null, "")));
+check("client list: a group shows only its clients, any spacing or case", () => {
+  assert.ok(groupMatch({ clientGroup: " journey " }, "Journey"));
+  assert.ok(!groupMatch({ clientGroup: "Acme" }, "Journey"));
+});
+check("client list: No group shows only untagged clients", () => {
+  assert.ok(groupMatch({ clientGroup: "" }, "__none")); assert.ok(!groupMatch({ clientGroup: "Journey" }, "__none"));
+});
+check("client list: each row shows its group and the filter is wired in", () => {
+  assert.ok(/client-group-tag/.test(lift(hub, "renderTrainerDirectory")));
+  assert.ok(/trainerGroupMatches\(profile, group\)/.test(hub));
+  assert.ok(/id="trainerClientGroup"[^>]*hidden/.test(html), "hidden until a group exists");
+});
 console.log("\n" + passed + " passed, " + failed + " failed");
 process.exit(failed ? 1 : 0);

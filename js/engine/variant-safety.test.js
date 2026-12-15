@@ -57,7 +57,10 @@ t("eligible() filters the EXPANDED list, not just the bases",
 
 /* A base movement that is safe must still survive - the fix must not over-filter. */
 const clean = eligible({ goal:"hypertrophy", experience:2, minutes:60, injuries:[], zones:null, soloDay:"trainer" }, 30);
-t("an unflagged client still gets a full pool", clean.length > LIBRARY.length, true);
+t("an unflagged client still gets a full pool", clean.length > LIBRARY.filter((e) => e.safetyReviewed !== false).length, true);
+// A movement nobody has reviewed is a hard stop, whatever its tags say.
+const draft = { ...LIBRARY.find((e) => e.name === "Goblet squat"), safetyReviewed: false };
+t("an unreviewed movement is a hard stop", hardFor(draft, { goal:"hypertrophy", experience:2, injuries:[] }, 30), true);
 
 console.log("\n" + pass + " passed, " + fail + " failed");
 process.exit(fail ? 1 : 0);

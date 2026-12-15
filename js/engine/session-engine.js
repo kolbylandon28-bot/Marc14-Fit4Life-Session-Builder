@@ -1024,7 +1024,8 @@ const LIMITATION_RULES = {
      and what personalization.js promises trainers ("maximal-finisher choices" removed). */
   pregnancy:{demands:["impact","ballistic","supine","prone","high_abdominal_pressure"],maxImpact:1,blockFinishers:true},
   postpartum:{demands:["impact","ballistic","high_abdominal_pressure"],maxImpact:1},
-  balance:{demands:["balance_challenge","single_leg","ballistic","impact"]},
+  /* A fall needs standing. Lying, kneeling, seated, or holding a wall/counter is not a fall risk. */
+  balance:{demands:["balance_challenge","single_leg","ballistic","impact"],standingOnly:["balance_challenge","single_leg"]},
   pelvicfloor:{demands:["impact","ballistic","high_abdominal_pressure"]},
   medicalhold:{blockAll:true},
   noimpact:{demands:["impact"],maxImpact:0},
@@ -1041,7 +1042,7 @@ const LIMITATION_RULES = {
   nosingleleg:{demands:["single_leg","balance_challenge"]},
   nofloor:{demands:["floor_transfer"]},
   nosupine:{demands:["supine"]},
-  noprone:{demands:["prone"]},
+  noprone:{demands:["prone","quadruped"]},
   nostraining:{demands:["high_abdominal_pressure"]},
   /* This capped impact and blocked finishers but said nothing about effort, so a
      cleared cardiac or deconditioned client could still be prescribed near-maximal
@@ -1055,6 +1056,12 @@ const LIMITATION_RULES = {
    list and the demand rules. The library page reported `avoid` alone, which is how a
    blanket deep_knee_flexion tag hid every squat, lunge and calf raise in the building
    from knee clients without showing up anywhere a trainer looks. */
+function ruleDemandConflicts(rule,demands,exercise) {
+  const hits = (rule.demands || []).filter((key) => demands.has(key));
+  if (!rule.standingOnly) return hits;
+  const noFall = !demands.has("standing") || Boolean(exercise && exercise.supported === true);
+  return noFall ? hits.filter((key) => !rule.standingOnly.includes(key)) : hits;
+}
 function exerciseBlockedLimitations(exercise) {
   const item = exercise || {};
   const demands = Array.isArray(item.demands) ? item.demands : [];
@@ -1063,7 +1070,7 @@ function exerciseBlockedLimitations(exercise) {
   Object.keys(LIMITATION_RULES).forEach((code) => {
     const rule = LIMITATION_RULES[code];
     if (rule.blockAll) return;
-    if (Array.isArray(rule.demands) && rule.demands.some((key) => demands.includes(key))) out.add(code);
+    if (ruleDemandConflicts(rule,new Set(demands),item).length) out.add(code);
     else if (rule.maxImpact != null && impact > rule.maxImpact) out.add(code);
   });
   return [...out];
@@ -1357,7 +1364,8 @@ function pickPrimaryAnchor(pool, patterns, used, rng, spec, emphasis, useStrateg
   const xpKey = experienceKey(spec);
   const biased = biasSort(candidates,targets,rng,xpKey,emphasis).sort((a,b) => primaryAnchorRank(b,spec,useStrategy) - primaryAnchorRank(a,spec,useStrategy) || expScore(b,xpKey) - expScore(a,xpKey) || a.name.localeCompare(b.name));
   const strategy = optionStrategyForSpec(spec), tolerance = useStrategy && /bench/.test(strategy.style) ? 3 : 8;
-  const best = primaryAnchorRank(biased[0],spec,useStrategy), peers = biased.filter((ex) => primaryAnchorRank(ex,spec,useStrategy) >= best - tolerance).slice(0,4);
+  const best = primaryAnchorRank(biased[0],spec,useStrategy), close = biased.filter((ex) => primaryAnchorRank(ex,spec,useStrategy) >= best - tolerance);
+  const topBand = Math.max(...close.map(popularityOf)), peers = close.filter((ex) => popularityOf(ex) === topBand).slice(0,4);
   const seedIndex = Math.abs((rng.initialSeed || 1) + used.size * 17) % peers.length;
   const chosen = peers[seedIndex] || biased[0]; used.add(chosen.name); return chosen;
 }
@@ -1594,7 +1602,7 @@ function coachingLimitationIssues(exercise,spec) {
   const limitations = [...new Set(spec && spec.injuries || [])], issues = [], demands = new Set(inferExerciseDemands(exercise));
   limitations.forEach((tag) => {
     const rule = LIMITATION_RULES[tag]; if (!rule) return;
-    const conflicts = (rule.demands || []).filter((demand) => demands.has(demand));
+    const conflicts = ruleDemandConflicts(rule,demands,exercise);
     const impactConflict = rule.maxImpact != null && Number(exercise && exercise.impact || 0) > Number(rule.maxImpact);
     const finisherConflict = Boolean(rule.blockFinishers && exercise && exercise.finisher);
     if (!rule.blockAll && !conflicts.length && !impactConflict && !finisherConflict) return;
@@ -1873,11 +1881,13 @@ function expScore(ex, experience) {
 
 /* Combined bias: muscle match dominates, experience fit breaks ties and
    pushes advanced trainees toward harder variations. */
+/* Popularity band from movement-index.js; 2 (common) when it isn't loaded. */
+function popularityOf(ex) { return typeof popularityBand === "function" ? popularityBand(ex) : 2; }
 function biasSort(list, targets, rng, experience, emphasis) {
   const shuffled = shuffle(list, rng);
   const hasTargets = targets && targets.length;
   const hasEmph = emphasis && Object.keys(emphasis).length;
-  if (!hasTargets && !experience && !hasEmph) return shuffled;
+  if (!hasTargets && !experience && !hasEmph) return shuffled.sort((a, b) => popularityOf(b) - popularityOf(a));
   return shuffled.sort((a, b) => {
     const prefA = PREFERENCE_SCORE[a._preference || "neutral"] || 0, prefB = PREFERENCE_SCORE[b._preference || "neutral"] || 0;
     if (prefA !== prefB) return prefB - prefA;
@@ -1906,6 +1916,9 @@ function biasSort(list, targets, rng, experience, emphasis) {
     const eA = experience ? expScore(a, experience) : 0;
     const eB = experience ? expScore(b, experience) : 0;
     if (eA !== eB) return eB - eA;
+    // popularity band: staples before niche, only once everything above ties
+    const popA = popularityOf(a), popB = popularityOf(b);
+    if (popA !== popB) return popB - popA;
     // 5. final tiebreak: richer coverage of targets
     const mA = hasTargets ? muscleScore(a, targets) : 0;
     const mB = hasTargets ? muscleScore(b, targets) : 0;
@@ -1928,7 +1941,12 @@ function variedTop(options, rng, targets, experience) {
     if (targets && targets.length && Math.abs(purity(ex, targets) - purity(top, targets)) > 0.2) return false;
     return true;
   });
-  return peers[Math.floor(rng() * peers.length)] || top;
+  // Weighted by popularity squared: a 9 is ~2x a 6 and ~20x a 2, so staples lead
+  // without locking out everything else.
+  const weights = peers.map((ex) => { const s = typeof movementPopularity === "function" ? movementPopularity(ex) : 5; return s * s; });
+  let roll = rng() * weights.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < peers.length; i++) { roll -= weights[i]; if (roll < 0) return peers[i]; }
+  return peers[peers.length - 1] || top;
 }
 
 /* A modifier variant ("Incline dumbbell curl 21s") carries a different NAME for the same
@@ -2089,7 +2107,7 @@ function buildBlocks(spec, fullPool, rng, slotBudget) {
   const raisers = warmupPool.filter((e) => e.preps.includes("general") && e.region === "cardio");
   const generalFallback = warmupPool.filter((e) => e.preps.includes("general") && e.region !== "cardio");
   const generals = (raisers.length ? shuffle(raisers, rng) : shuffle(generalFallback, rng))
-    .sort((a, b) => wScore(b) - wScore(a));
+    .sort((a, b) => wScore(b) - wScore(a) || popularityOf(b) - popularityOf(a));
   if (generals.length) {
     const raiseItem = warmupExercise(generals[0],"raise");
     // A 3-5 minute raise eats a fifth of a 30 minute session. Scale it to the time
@@ -2100,7 +2118,7 @@ function buildBlocks(spec, fullPool, rng, slotBudget) {
   }
 
   const specific = shuffle(warmupPool.filter((e) => e.region !== "cardio"), rng)
-    .sort((a, b) => wScore(b) - wScore(a));
+    .sort((a, b) => wScore(b) - wScore(a) || popularityOf(b) - popularityOf(a));
 
   // 2 · Open. Controlled range for the patterns today actually uses.
   const rangePrep = relevant(specific).find((e) => e.region === "mobility");
@@ -2530,6 +2548,8 @@ function buildCardioSession(spec, seed, pool, inheritedContext) {
   if (!candidates.length) candidates = pool.filter((ex) => ex.finisher !== true && ex.pattern === "conditioning");
   const protocolNeutral = candidates.filter((ex) => / cardio$/i.test(ex.name));
   if (protocolNeutral.length) candidates = protocolNeutral;
+  const familiar = candidates.filter((ex) => popularityOf(ex) >= 2);
+  if (familiar.length) candidates = familiar;
   const sorted = shuffle(candidates,rng).sort((a,b) => cardioModalityFor(a).localeCompare(cardioModalityFor(b)) || a.name.localeCompare(b.name));
   const offset = Math.floor(rng() * Math.max(1,sorted.length)), index = (offset + Math.abs(Number(spec.optionIndex || 0))) % Math.max(1,sorted.length);
   const chosen = sorted[index];
@@ -2545,9 +2565,9 @@ function buildCardioSession(spec, seed, pool, inheritedContext) {
   const sameModeWarmup = warmupPool.find((ex) => chosen && cardioModalityFor(ex) === cardioModalityFor(chosen));
   const warmups = [];
   if (sameModeWarmup) warmups.push(warmupExercise(sameModeWarmup,"raise"));
-  else if (warmupPool.length) warmups.push(warmupExercise(shuffle(warmupPool,rng)[0],"raise"));
+  else if (warmupPool.length) warmups.push(warmupExercise(shuffle(warmupPool,rng).sort((a,b) => popularityOf(b) - popularityOf(a))[0],"raise"));
   else warmups.push(fallbackWarmupExercise(spec,spec.age));
-  const mobilityPool = shuffle(pool.filter((ex) => ex.finisher !== true && ex.pattern === "mobility" && ex.region === "mobility"),rng);
+  const mobilityPool = shuffle(pool.filter((ex) => ex.finisher !== true && ex.pattern === "mobility" && ex.region === "mobility"),rng).sort((a,b) => popularityOf(b) - popularityOf(a));
   const dynamicPrep = mobilityPool.find((ex) => Array.isArray(ex.preps) && (ex.preps.includes("lower") || ex.preps.includes("upper") || ex.preps.includes("general")));
   if (dynamicPrep && spec.minutes >= 45) warmups.push(warmupExercise(dynamicPrep,"open"));
   const cooldowns = mobilityPool.filter((ex) => !dynamicPrep || ex.name !== dynamicPrep.name).slice(0,spec.minutes >= 45 ? 2 : 1);

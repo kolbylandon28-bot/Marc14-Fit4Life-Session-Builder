@@ -53,7 +53,8 @@ console.log("\n--- restraint ---");
 t("a single letter matches nothing",          n("e"), 0);
 t("'none' matches nothing",                   n("none"), 0);
 t("empty matches nothing",                    n(""), 0);
-t("a movement not in the library is dropped", n("burpees"), 0);
+t("a movement not in the library is dropped", n("zumba"), 0);
+t("a word inside another word is not a match", has("I love leg day", "dumbbell-pullover"), false);
 t("nothing tags more than a quarter of the bank",
   ["press", "squat", "curl", "row", "raise", "up"].every((word) => n(word) <= Math.max(8, Math.round(api.size / 4))), true);
 

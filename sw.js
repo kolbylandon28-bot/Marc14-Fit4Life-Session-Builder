@@ -1,5 +1,5 @@
-const CACHE_NAME = "fit4life-shell-2026-12-15-v255-untimed";
-const ASSET_VERSION = "20261215-v255-untimed";
+const CACHE_NAME = "fit4life-shell-2026-12-15-v260-library";
+const ASSET_VERSION = "20261215-v260-library";
 const SHELL = [
   "/",
   "/index.html",
@@ -31,6 +31,7 @@ const SHELL = [
   // cached only after a successful online fetch, so a cold start straight after a deploy
   // had nothing at the new ?v= URL and the offline promise broke.
   "/js/engine/exercise-library.js?v=" + ASSET_VERSION,
+  "/js/engine/movement-index.js?v=" + ASSET_VERSION,
   "/js/engine/session-engine.js?v=" + ASSET_VERSION,
   "/js/engine/programming-context.js?v=" + ASSET_VERSION,
   "/js/engine/session-builders.js?v=" + ASSET_VERSION,
@@ -52,6 +53,7 @@ const SHELL = [
   "/js/trainer/week-planner.js?v=" + ASSET_VERSION,
   "/js/app/booking-import-ui.js?v=" + ASSET_VERSION,
   "/js/app/intro-video.js?v=" + ASSET_VERSION,
+  "/js/app/exercise-video.js?v=" + ASSET_VERSION,
   "/js/init.js?v=" + ASSET_VERSION,
   "/dark-rock-background-v2.jpg",
   "/theme-assets/journey-wordmark.png",

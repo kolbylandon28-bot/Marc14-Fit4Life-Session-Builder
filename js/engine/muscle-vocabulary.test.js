@@ -105,10 +105,12 @@ t("a bank entry authored before the split still passes the gate",
 });
 t("a triceps day is only triceps work",
   allowed(["triceps"]),
-  ["Triceps pushdown","Overhead triceps extension","Skull crusher","Close-grip push-up","Bodyweight tricep extension","Band triceps pushdown"]);
+  ["Triceps pushdown","Overhead triceps extension","Skull crusher","Close-grip push-up","Bodyweight tricep extension","Band triceps pushdown",
+   "Bench dip","Dumbbell overhead triceps extension","Triceps kickback","Band overhead triceps extension","Dumbbell skull crusher","Machine triceps extension","TRX triceps extension"]);
 t("a biceps day is only curls",
   allowed(["biceps"]),
-  ["Dumbbell curl","Cable curl","Incline dumbbell curl","Hammer curl","Preacher curl","Band curl"]);
+  ["Dumbbell curl","Cable curl","Incline dumbbell curl","Hammer curl","Preacher curl","Band curl",
+   "Barbell curl","EZ-bar curl","Concentration curl","Machine biceps curl","Rope hammer curl","TRX biceps curl"]);
 t("a pull day no longer smuggles triceps work in through \"arms\"",
   allowed(["back","reardelt","biceps"]).filter((n) => /tricep|Skull/i.test(n)), []);
 t("and a push day no longer smuggles curls in",

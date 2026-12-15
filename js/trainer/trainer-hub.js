@@ -240,11 +240,12 @@ function renderTrainerDirectory() {
   const container = byId("trainerClientList"); if (!container) return;
   const query = (byId("trainerClientSearch").value || "").trim().toLowerCase();
   const scope = byId("trainerClientScope") && byId("trainerClientScope").value || "all", identity = currentAccountIdentity();
+  const group = syncTrainerGroupFilter();
   // Recomputed only when the filter is on and nothing has been cached yet, so a keystroke
   // in the search box does not pay for a whole attention snapshot.
   if (trainerTriageOnly && !trainerTriageWaiting) trainerTriageWaiting = trainerTriageClients();
   const triageIds = trainerTriageOnly ? new Set((trainerTriageWaiting || []).map((item) => item.profileId)) : null;
-  const names = trainerClientNames().filter((name) => { const profile = trainerProfileFor(name), matchesScope = scope === "mine" ? Boolean(profile && profile.assignedTrainerId && profile.assignedTrainerId === identity.id) : scope === "shared" ? Boolean(!profile || !profile.assignedTrainerId) : true; const matchesTriage = !triageIds || Boolean(profile && triageIds.has(profile.id)); return directoryMatches(name,query) && matchesScope && matchesTriage; }); container.innerHTML = "";
+  const names = trainerClientNames().filter((name) => { const profile = trainerProfileFor(name), matchesScope = scope === "mine" ? Boolean(profile && profile.assignedTrainerId && profile.assignedTrainerId === identity.id) : scope === "shared" ? Boolean(!profile || !profile.assignedTrainerId) : true; const matchesTriage = !triageIds || Boolean(profile && triageIds.has(profile.id)); return directoryMatches(name,query) && matchesScope && matchesTriage && trainerGroupMatches(profile, group); }); container.innerHTML = "";
   if (!names.length) { container.appendChild(el("div", "empty-state", query ? "No matching clients." : trainerTriageOnly ? "Nobody is waiting on you." : "No clients yet.")); return; }
   names.forEach((name) => {
     const profile = trainerProfileFor(name), entries = trainerEntriesFor(name), last = entries[0], lastReview = entries.find((entry) => entry.type === "workout" && entry.data);
@@ -254,13 +255,39 @@ function renderTrainerDirectory() {
     const rowStatus = waiting ? "Awaiting trainer review" : lastReview && ["changed", "stopped"].includes(lastReview.data.pain) ? "Safety flag · " + (lastReview.data.injuryArea ? INJURY_LABELS[lastReview.data.injuryArea] : "pain reported") : active ? assignmentStatusLabel(assignment) : last ? "Last activity " + new Date(last.date).toLocaleDateString() : "Profile only";
     const ownership = profile && profile.assignedTrainerId ? (profile.assignedTrainerId === identity.id ? "Primary coach · you" : "Primary coach · " + (profile.assignedTrainerName || "assigned")) : "Shared client";
     const noLogin = profile && profile.onboardingStatus === "imported";
-    button.append(el("strong", "", name), el("span", "", (noLogin ? "No login yet · " : "") + ownership + " · " + (profile ? "@" + profileUsername(profile) + " · " : "") + goals), el("span", waiting || (lastReview && ["changed", "stopped"].includes(lastReview.data.pain)) ? "client-alert" : "", rowStatus));
+    const groupName = profile && typeof clientGroupName === "function" ? clientGroupName(profile.clientGroup) : "";
+    const title = el("strong", "", name); if (groupName) title.append(el("em", "client-group-tag", groupName));
+    button.style.setProperty("--client-group-color", clientGroupColor(groupName)); button.classList.add("client-row-grouped");
+    button.append(title, el("span", "", (noLogin ? "No login yet · " : "") + ownership + " · " + (profile ? "@" + profileUsername(profile) + " · " : "") + goals), el("span", waiting || (lastReview && ["changed", "stopped"].includes(lastReview.data.pain)) ? "client-alert" : "", rowStatus));
     // One badge per client showing their single highest-priority open item. A cluster of
     // indicators would just recreate the noise problem on a smaller surface.
     const badge = typeof clientAttentionBadge === "function" && profile ? clientAttentionBadge(profile.id) : null;
     if (badge) { const chip = el("span", "client-alert-badge " + badge.tone, badge.label); chip.title = badge.count > 1 ? badge.count + " open items · showing the most urgent" : badge.label; button.append(chip); }
     button.onclick = () => selectTrainerClient(name); container.appendChild(button);
   });
+}
+/* Group dropdown shows only once a group exists; keeps the choice across redraws. */
+function syncTrainerGroupFilter() {
+  const select = byId("trainerClientGroup"); if (!select) return "";
+  const groups = typeof clientGroupNames === "function" ? clientGroupNames() : [], current = select.value;
+  select.hidden = !groups.length;
+  select.innerHTML = '<option value="">All groups</option>' + groups.map((g) => '<option value="' + escapeHtml(g) + '">' + escapeHtml(g) + '</option>').join("") + (groups.length ? '<option value="__none">No group</option>' : "");
+  select.value = groups.some((g) => g === current) || current === "__none" ? current : "";
+  return groups.length ? select.value : "";
+}
+/* Stripe colour: the group's own look if saved, else silver; no group = the branch's own colour. */
+function clientGroupColor(groupName) {
+  const brand = typeof currentGymBrand === "function" ? currentGymBrand() : {};
+  if (!groupName) return brand.primary || "var(--blue)";
+  const looks = brand.groupBrands && typeof brand.groupBrands === "object" ? brand.groupBrands : {};
+  const key = Object.keys(looks).find((k) => k.trim().toLowerCase() === groupName.toLowerCase());
+  if (key && looks[key] && looks[key].primary) return looks[key].primary;
+  return "#C9CDD3";
+}
+function trainerGroupMatches(profile, want) {
+  if (!want) return true;
+  const group = profile && typeof clientGroupName === "function" ? clientGroupName(profile.clientGroup).toLowerCase() : "";
+  return want === "__none" ? !group : group === want.toLowerCase();
 }
 function selectTrainerClient(client) { selectedTrainerClient = client; selectedInBodyScanId = ""; trainerSummaryState = newTrainerSummaryState(); renderTrainerDirectory(); renderTrainerAnalysis(client); }
 function clampScore(value) { return Math.max(0, Math.min(100, Math.round(Number(value) || 0))); }

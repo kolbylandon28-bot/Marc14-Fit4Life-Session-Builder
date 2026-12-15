@@ -92,7 +92,7 @@
   };
   window.filterReviewMovementPicker = function filterReviewMovementPicker(side,value) {
     const target = byId(side === "liked" ? "reviewLikedOptions" : "reviewDislikedOptions"), query = String(value || "").trim().toLowerCase();
-    if (target) target.querySelectorAll("[data-movement-search]").forEach((row) => { row.hidden = Boolean(query) && !row.dataset.movementSearch.includes(query); });
+    if (target) target.querySelectorAll("[data-movement-search]").forEach((row) => { row.hidden = Boolean(query) && !row.dataset.movementSearch.includes(query) && !(typeof movementMatchesName === "function" && movementMatchesName(row.dataset.movementSearch,query)); });
   };
   function populateReviewFields(review) {
     if (!review) return;

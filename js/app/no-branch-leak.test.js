@@ -142,8 +142,11 @@ t("and nothing else reads the URL parameter",
    portalOrganizationId at it - so a stranger on the bare url joined BYU-Idaho. */
 t("the is_default retry is gone, so no row can be the front door",
   /requested_slug: null, requested_hostname: null/.test(cs), false);
-t("only two resolve_gym_portal call sites remain",
-  (cs.match(/rpc\("resolve_gym_portal"/g) || []).length, 2);
+/* Third site: sign-up routing, which names each branch slug outright (never the hostname). */
+t("only three resolve_gym_portal call sites remain",
+  (cs.match(/rpc\("resolve_gym_portal"/g) || []).length, 3);
+t("sign-up routing resolves named branches only, never by hostname",
+  /rpc\("resolve_gym_portal", \{ requested_slug: slug, requested_hostname: null \}\)[\s\S]{0,400}target_organization: context\.organization_id/.test(cs), true);
 t("the hostname is sent only when it is not the front door",
   /requested_hostname: askHostname \? hostname : null/.test(cs), true);
 t("a front-door host is never asked to resolve a branch",
@@ -162,8 +165,9 @@ t("public registration is closed until a branch opens it",
   /let portalPublicRegistrationEnabled = false;/.test(cs), true);
 /* fit4life_email_is_preapproved is SECURITY DEFINER, granted to anon, and reads a null
    target_organization as "search every organization". */
-t("the roster oracle is refused before it is asked, not after",
-  cs.indexOf('if (!portalOrganizationId) {') < cs.indexOf('rpc("fit4life_email_is_preapproved"'), true);
+{ const signup = cs.slice(cs.indexOf("window.fit4lifeCloudSignUp = async function"));
+  t("the roster oracle is refused before it is asked, not after",
+    signup.indexOf('if (!portalOrganizationId) {') > -1 && signup.indexOf('if (!portalOrganizationId) {') < signup.indexOf('rpc("fit4life_email_is_preapproved"'), true); }
 t("and is never asked with a null organization",
   /target_organization: portalOrganizationId \|\| null/.test(cs), false);
 t("the stale-settings refresh does not re-resolve the front door every minute",

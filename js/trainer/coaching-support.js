@@ -362,6 +362,25 @@ function currentGymBrand() {
   const fallback = { name:neutral,sub:"Trainer Tools",primary:"#D8DEE6",accent:"#7C8795",theme:"ofourmaking" }, saved = loadLocalObject(GYM_BRAND_KEY,fallback);
   return { ...fallback,...saved,theme:normalizedPortalTheme(saved.theme) };
 }
+/* Group look: brand.groupBrands[group], shown only to a signed-in client of that group.
+   Trainers, owners and the signed-out gate keep the branch brand. Saves read
+   currentGymBrand(), so groupBrands is never lost or baked in. */
+function clientGroupLook(brand) {
+  if (typeof window === "undefined" || window.fit4lifeCloudRole !== "client") return null;
+  const looks = brand && brand.groupBrands; if (!looks || typeof looks !== "object") return null;
+  const id = typeof activeClientProfileId === "function" ? activeClientProfileId() : "";
+  const profile = id && typeof loadProfiles === "function" ? loadProfiles().find((p) => p && p.id === id) : null;
+  const norm = (v) => String(v || "").trim().replace(/\s+/g, " ").toLowerCase();
+  const group = norm(profile && profile.clientGroup); if (!group) return null;
+  const key = Object.keys(looks).find((k) => norm(k) === group), look = key ? looks[key] : null;
+  return look && typeof look === "object" && look.name ? look : null;
+}
+function displayedGymBrand() {
+  const brand = currentGymBrand(), look = clientGroupLook(brand);
+  if (!look) return brand;
+  /* The look replaces the branch's visuals whole, so no Of Our Making font or halo leaks in. */
+  return { sub:"", primary:"#D8DEE6", accent:"#7C8795", ...look, theme:normalizedPortalTheme(look.theme) };
+}
 /* ---------- named equipment ---------- */
 // Blocking already worked by name keyword, but only through a free-text box - a trainer
 // had to guess that typing "versaclimber" was the way to say the gym has no VersaClimber.
@@ -419,7 +438,7 @@ function brandInitials(name) {
 /* Static markup said FIT4LIFE in eight places, so every branch wore the vendor's name.
    Tagged nodes are rewritten whenever the brand is applied. */
 function brandMarkNow() {
-  const brand = currentGymBrand();
+  const brand = displayedGymBrand();
   return String(brand.mark || brandInitials(brand.name) || "F4L").toUpperCase();
 }
 
@@ -531,7 +550,7 @@ function applyBrandWatermark(brand) {
 }
 
 function applyGymBrand() {
-  const brand = currentGymBrand(); if (!document.documentElement || !document.documentElement.style) return brand;
+  const brand = displayedGymBrand(); if (!document.documentElement || !document.documentElement.style) return brand;
   const theme = portalThemePreset(brand.theme);
   applyBrandWatermark(brand);
   applyBrandText(brand);

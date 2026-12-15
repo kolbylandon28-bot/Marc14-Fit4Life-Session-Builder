@@ -50,7 +50,11 @@ function run(opts) {
   const win = { location: { search: o.search || "", hostname: o.host || "app.ofourmaking.com" },
     fit4lifeCanonicalSiteUrl: "https://app.ofourmaking.com/" };
   const hidden = [];
-  const doc = { querySelectorAll: () => ({ forEach: (f) => { const n = { style: {} }; f(n); hidden.push(n.style.display); } }) };
+  /* The three real entry points: the Create account tab, the client link, the trainer link. */
+  const NODES = [{ "data-auth-mode": "signup" }, { "data-branch-signup": "", onclick: "fit4lifeCloudShowAuthMode('signup')" },
+    { "data-branch-signup": "", onclick: "fit4lifeCloudShowAuthMode('trainer_signup')" }];
+  const doc = { querySelectorAll: () => ({ forEach: (f) => NODES.forEach((attrs) => {
+    const n = { style: {}, getAttribute: (k) => (k in attrs ? attrs[k] : null) }; f(n); hidden.push(n.style.display); }) }) };
 
   const body = [
     "let portalOrganizationId = " + JSON.stringify(o.seedOrgId || ""), ";",
@@ -86,7 +90,8 @@ t("no branch is resolved", bare.portalOrganizationId, "");
 t("a customer's brand is not left on disk for init.js to paint", bare.brandOnDisk, null);
 t("nor their equipment, which decides what the engine may prescribe", bare.equipOnDisk, null);
 t("and the pre-rule pin is dropped exactly once", bare.pinOnDisk, null);
-t("signup entry points are hidden with no branch to join", bare.hidden.every((d) => d === "none"), true);
+/* Client sign-up now routes itself by email on the plain address; trainer requests still need a link. */
+t("with no branch, client sign-up shows and trainer requests stay hidden", bare.hidden, ["", "", "none"]);
 
 /* ---------- a link still works, end to end ---------- */
 const link = await run({ search: "?gym=fit-4-life" });
