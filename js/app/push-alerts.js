@@ -98,10 +98,22 @@ async function notifyEvent(kind, profileId, itemId, trainerHint) {
     return res.ok;
   } catch (_) { return false; }
 }
+function notifyFinishedAssignments(before, after) {
+  const was = {}; (before || []).forEach((a) => { if (a && a.id) was[a.id] = a.status; });
+  const first = {};
+  (after || []).forEach((a) => {
+    if (!a || !a.id || a.status !== "completed" || was[a.id] === "completed" || !a.profileId || first[a.profileId]) return;
+    first[a.profileId] = a;
+  });
+  Object.keys(first).slice(0, 3).forEach((profileId) => { const profile = typeof loadProfiles === "function" ? loadProfiles().find((p) => p.id === profileId) : null;
+    notifyEvent("finished", profileId, first[profileId].id, profile && profile.assignedTrainerId || ""); });
+}
 function notifyMessageSent(profileId, messageId) { return notifyEvent("message", profileId, messageId); }
-/* New workouts: one alert per client per save, only for fresh "assigned" items. */
+/* New workouts (trainer saves) and finished workouts (client saves): one alert per client per save. */
 function notifyNewAssignments(before, after) {
-  const role = cloudRoleForAlerts(); if (role !== "owner" && role !== "trainer") return;
+  const role = cloudRoleForAlerts();
+  if (role === "client") return notifyFinishedAssignments(before, after);
+  if (role !== "owner" && role !== "trainer") return;
   const seen = new Set((before || []).map((a) => a && a.id));
   const cutoff = Date.now() - 60 * 60 * 1000, first = {};
   (after || []).forEach((a) => {

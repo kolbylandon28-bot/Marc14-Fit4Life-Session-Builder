@@ -1033,6 +1033,32 @@
     target.textContent = message || "";
     target.classList.toggle("error", Boolean(isError));
   }
+  // Wrong sign-in: one tap into the sign-up form, email carried over.
+  function showNoAccountHelp(email) {
+    const target = document.getElementById("cloudAuthMessage");
+    if (!target || !target.parentNode) return;
+    let button = document.getElementById("cloudNoAccountButton");
+    if (!button) {
+      button = document.createElement("button");
+      button.type = "button"; button.id = "cloudNoAccountButton"; button.className = "small-btn";
+      button.textContent = "Create account";
+      target.parentNode.insertBefore(button, target.nextSibling);
+    }
+    button.style.display = "";
+    button.onclick = () => {
+      button.style.display = "none";
+      if (typeof window.fit4lifeCloudShowAuthMode === "function") window.fit4lifeCloudShowAuthMode("signup");
+      const field = document.getElementById("cloudSignUpEmail");
+      if (field && !field.value) field.value = email || "";
+    };
+  }
+  function askServerToAlert(body) {
+    if (!cloudClient) return;
+    cloudClient.auth.getSession().then(({ data }) => {
+      const token = data && data.session && data.session.access_token; if (!token) return;
+      fetch("/api/notify-message", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: JSON.stringify(body) }).catch(() => {});
+    }).catch(() => {});
+  }
 
   const INVITE_SOURCES = ["fit4life_staff_invite", "fit4life_trainer_invite"];
   let claimedInviteThisSession = false;
@@ -1243,6 +1269,7 @@
       const activation = await cloudClient.rpc("activate_my_fit4life_client_account");
       if (activation.error) return null;
     }
+    if (claimBranch) askServerToAlert({ kind: "joined", organizationId: claimBranch });
 
     response = await cloudClient
       .from("memberships")
@@ -1333,6 +1360,7 @@
       status: "pending"
     };
     const response = await cloudClient.from("registration_requests").insert(row).select().maybeSingle();
+    if (!response.error && response.data && response.data.id) askServerToAlert({ kind: "access", itemId: response.data.id, organizationId: requestOrganization });
     if (response.error) {
       /* A missing table genuinely means self-signup is not installed and is not worth
          alarming anyone over. Everything else reaching here is a real failure that used to
@@ -2475,7 +2503,11 @@
       saveRememberSignInChoice();
       const response = await cloudClient.auth.signInWithPassword({ email, password });
       if (response.error) {
-        authMessage(response.error.message, true);
+        // Supabase gives one answer for a wrong password and for no account at all.
+        if (/invalid login credentials/i.test(response.error.message || "")) {
+          authMessage("That email and password don't match an account. New here? Your trainer adds your email first, then tap Create account.", true);
+          showNoAccountHelp(email);
+        } else authMessage(response.error.message, true);
         return false;
       }
       await handleSession(response.data.session);
@@ -2803,16 +2835,25 @@
 
   // kind names what is actually being rejected - a trainer request said "client access"
   // before - and skipConfirm lets a caller that has already asked avoid a second dialog.
+  async function removeRejectedAccount(requestId) {
+    try {
+      const res = await cloudClient.auth.getSession(), token = res && res.data && res.data.session && res.data.session.access_token;
+      if (!token) return false;
+      const out = await fetch("/api/delete-rejected-account", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: JSON.stringify({ requestId }) }).then((r) => r.json());
+      return out && out.accountRemoved ? true : out && out.reason === "linked" ? "linked" : false;
+    } catch (_) { return false; }
+  }
   window.fit4lifeCloudRejectRegistration = async function fit4lifeCloudRejectRegistration(requestId,options) {
     const settings = options || {}, kind = settings.kind === "trainer" ? "trainer" : "client";
     if (!cloudClient || !(cloudRole === "owner" || cloudRole === "trainer")) return false;
-    if (!settings.skipConfirm && !window.confirm("Reject this " + kind + " account request? The person will keep their login but will not receive " + kind + " access.")) return false;
+    if (!settings.skipConfirm && !window.confirm("Reject this " + kind + " account request and delete their sign-in? This can't be undone. Accounts linked to a client or a branch are kept.")) return false;
     const response = await orgRpc("reject_fit4life_registration", { target_request: requestId, trainer_note: "Please contact the gym so a trainer can verify your account details." });
     if (response.error) {
       if (typeof showToast === "function") showToast(response.error.message || "The request could not be rejected");
       return false;
     }
-    if (typeof showToast === "function") showToast((kind === "trainer" ? "Trainer" : "Client") + " request rejected");
+    const removed = await removeRejectedAccount(requestId);
+    if (typeof showToast === "function") showToast((kind === "trainer" ? "Trainer" : "Client") + " request rejected" + (removed === true ? " and account deleted" : removed === "linked" ? "; account kept because it is linked to a client or branch" : "; the account could not be deleted"));
     await loadTrainerRegistrationRequests();
     return true;
   };

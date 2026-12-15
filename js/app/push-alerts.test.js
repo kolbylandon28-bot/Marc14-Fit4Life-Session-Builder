@@ -18,8 +18,10 @@ function world(o) {
   global.fetch = async (u, init = {}) => {
     const h = init.headers || {}, json = (b, s = 200) => ({ ok: s < 300, status: s, json: async () => b, text: async () => JSON.stringify(b) });
     if (u.startsWith("https://db.test/auth/v1/user")) return h.Authorization === "Bearer good" ? json({ id: o.me }) : json({}, 401);
-    if (u.includes("/rest/v1/client_profiles")) return json(h.apikey === "anon" ? o.clients : []);
-    if (u.includes("/rest/v1/sync_records")) return json([{ payload: u.includes("client_plan") ? { assignments: o.assignments || [] } : { messages: o.messages, checkIns: o.checkIns || [], progress: o.progress || [], workoutRequests: o.requests || [] } }]);
+    if (u.includes("/rest/v1/client_profiles") && h.apikey === "service") return json((o.clients || []).filter((c) => u.includes("auth_user_id=eq." + c.auth_user_id)));
+    if (u.includes("/rest/v1/client_profiles")) return json(o.clients);
+    if (u.includes("/rest/v1/registration_requests")) return json((o.regs || []).filter((x) => u.includes("id=eq." + x.id) && u.includes("user_id=eq." + x.user_id) && x.status === "pending"));
+    if (u.includes("/rest/v1/sync_records")) return json([{ payload: u.includes("client_plan") ? { assignments: o.assignments || [] } : { messages: o.messages, checkIns: o.checkIns || [], progress: o.progress || [], workoutRequests: o.requests || [], assignmentStates: o.states || [], clientConsultation: o.consult || {} } }]);
     if (u.includes("/rest/v1/push_sent")) { const id = JSON.parse(init.body).message_id; if (state.claimed.has(id)) return json({}, 409); state.claimed.add(id); return json({}, 201); }
     if (u.includes("/rest/v1/memberships")) { assert.strictEqual(h.apikey, "service"); return json(o.staff); }
     if (u.includes("/rest/v1/push_subscriptions") && init.method === "DELETE") { state.deleted.push(u); return json({}, 204); }
@@ -38,7 +40,7 @@ async function send(o, token = "good", extra = {}) {
 const base = () => ({
   me: "client-user", clients: [{ id: "c1", auth_user_id: "client-user" }],
   messages: [{ id: "m1", senderRole: "client", senderUserId: "client-user", recipientUserId: "trainer-a" }],
-  staff: [{ user_id: "trainer-a" }, { user_id: "owner-b" }],
+  staff: [{ user_id: "trainer-a", role: "trainer" }, { user_id: "owner-b", role: "owner" }],
   subs: [{ id: "s1", user: "trainer-a", endpoint: "https://fcm.googleapis.com/fcm/send/abc" }, { id: "s2", user: "owner-b", endpoint: "https://web.push.apple.com/xyz" }, { id: "s3", user: "client-user", endpoint: "https://fcm.googleapis.com/fcm/send/mine" }],
 });
 
@@ -95,6 +97,38 @@ const base = () => ({
     const a = base(); a.assignments = [{ id: "m1" }]; assert.strictEqual((await send(a, "good", { kind: "assignment" })).status, 403);
     const b = base(); b.me = "trainer-a"; b.progress = [{ id: "m1", type: "pain" }]; assert.strictEqual((await send(b, "good", { kind: "pain" })).status, 403);
   });
+  const titleFor = async (o, extra, who = "trainer-a") => { const dev = withKeys(o, who); const r = await send(o, "good", extra); assert.strictEqual(r.status, 200, JSON.stringify(r.out)); return r.state.pushes[0] ? open(dev, r.state.pushes[0].body) : null; };
+  await check("a rough check-in is flagged; a normal one is not", async () => {
+    const a = base(); a.checkIns = [{ id: "m1", sleep: 1, stress: 2, energy: 3 }]; assert.strictEqual((await titleFor(a, { kind: "checkin" })).title, "Check-in needs a look");
+    const b = base(); b.checkIns = [{ id: "m1", sleep: 4, stress: 2, energy: 4 }]; assert.strictEqual((await titleFor(b, { kind: "checkin" })).title, "New check-in");
+    const c = base(); c.checkIns = [{ id: "m1", sleep: null, stress: null, energy: 1 }]; assert.strictEqual((await titleFor(c, { kind: "checkin" })).title, "New check-in");
+  });
+  await check("a finished workout alerts; a personal best says so", async () => {
+    const a = base(); a.states = [{ id: "m1", status: "completed" }]; assert.strictEqual((await titleFor(a, { kind: "finished" })).title, "Workout finished");
+    const b = base(); b.states = [{ id: "m1", status: "completed", clientReview: { personalRecords: ["Back squat"] } }]; const t = await titleFor(b, { kind: "finished" });
+    assert.strictEqual(t.title, "New personal best"); assert.ok(!/squat/i.test(JSON.stringify(t)));
+    const c = base(); c.states = [{ id: "m1", status: "in_progress" }]; withKeys(c, "trainer-a"); assert.strictEqual((await send(c, "good", { kind: "finished" })).status, 404);
+  });
+  await check("a submitted questionnaire alerts the trainer", async () => {
+    const o = base(); o.consult = { lastClientSubmittedAt: "2026-12-15T10:00:00.000Z" }; assert.strictEqual((await titleFor(o, { kind: "health", itemId: "2026-12-15T10:00:00.000Z" })).title, "Health details updated");
+    const p = base(); p.consult = { lastClientSubmittedAt: "2026-12-14T10:00:00.000Z" }; withKeys(p, "trainer-a"); assert.strictEqual((await send(p, "good", { kind: "health", itemId: "2026-12-15T10:00:00.000Z" })).status, 404);
+  });
+  await check("an access request alerts staff, no name or email in it", async () => {
+    const o = base(); o.me = "new-person"; o.regs = [{ id: "req1", user_id: "new-person", status: "pending", requested_role: "client" }];
+    const t = await titleFor(o, { kind: "access", itemId: "req1", profileId: "" }); assert.strictEqual(t.title, "Access request"); assert.ok(!/new-person|@/.test(JSON.stringify(t)));
+  });
+  await check("a trainer access request goes to owners only", async () => {
+    const o = base(); o.me = "new-person"; o.regs = [{ id: "req1", user_id: "new-person", status: "pending", requested_role: "trainer" }];
+    const r1 = await send(o, "good", { kind: "access", itemId: "req1" }); assert.deepStrictEqual(r1.state.pushes.map((p) => p.u), ["https://web.push.apple.com/xyz"]);
+  });
+  await check("someone else's access request: no alert", async () => {
+    const o = base(); o.me = "intruder"; o.regs = [{ id: "req1", user_id: "new-person", status: "pending" }]; assert.strictEqual((await send(o, "good", { kind: "access", itemId: "req1" })).status, 404);
+  });
+  await check("a new client joining alerts staff once", async () => {
+    const o = base(); const t = await titleFor(o, { kind: "joined", itemId: "", profileId: "" }); assert.strictEqual(t.title, "New client joined");
+    const again = base(); again.claimed = [ORG + ":joined:c1"]; assert.strictEqual((await send(again, "good", { kind: "joined" })).out.repeat, true);
+    const nobody = base(); nobody.me = "stranger"; assert.strictEqual((await send(nobody, "good", { kind: "joined" })).status, 404);
+  });
   await check("the same item never alerts twice, per kind", async () => {
     const o = base(); o.checkIns = [{ id: "m1" }]; o.claimed = [ORG + ":checkin:m1"]; const r = await send(o, "good", { kind: "checkin" }); assert.strictEqual(r.out.repeat, true);
   });
@@ -118,6 +152,8 @@ const base = () => ({
   await check("pain, check-in, request and new workouts each ask for an alert", () => {
     assert.ok(/notifyEvent\("pain"/.test(read("js/app/program-app.js"))); assert.ok(/notifyEvent\("checkin"/.test(read("js/trainer/coaching-support.js")));
     assert.ok(/notifyEvent\("request"/.test(read("js/app/action-calendar.js"))); assert.ok(/notifyNewAssignments\(before,items\)/.test(read("js/app/navigation.js")));
+    assert.ok(/notifyEvent\("health"/.test(read("js/app/client-consultation.js"))); const cs = read("cloud-sync.js");
+    assert.ok(/kind: "access"/.test(cs)); assert.ok(/kind: "joined"/.test(cs)); assert.ok(/don't match an account/.test(cs));
   });
   await check("new workouts: one alert per client, only fresh ones, trainers only", () => {
     const calls = []; const ctx = { window: { fit4lifeCloudRole: "trainer" }, notifyEvent: (...a) => calls.push(a) };
@@ -126,6 +162,8 @@ const base = () => ({
     fn([{ id: "a0" }], [{ id: "a0", status: "assigned", profileId: "p1", assignedAt: now }, { id: "a1", status: "assigned", profileId: "p1", assignedAt: now }, { id: "a2", status: "assigned", profileId: "p1", assignedAt: now }, { id: "a3", status: "assigned", profileId: "p2", assignedAt: old }, { id: "a4", status: "completed", profileId: "p3", assignedAt: now }]);
     assert.deepStrictEqual(calls, [["assignment", "p1", "a1"]]);
     ctx.window.fit4lifeCloudRole = "client"; calls.length = 0; fn([], [{ id: "b1", status: "assigned", profileId: "p1", assignedAt: now }]); assert.strictEqual(calls.length, 0);
+    fn([{ id: "b1", status: "in_progress" }, { id: "b2", status: "completed" }], [{ id: "b1", status: "completed", profileId: "p1" }, { id: "b2", status: "completed", profileId: "p1" }]);
+    assert.deepStrictEqual(calls, [["finished", "p1", "b1", ""]]);
   });
   await check("the Supabase file stores no email or phone", () => {
     const sql = read("RUN-THIS-IN-SUPABASE-PUSH-ALERTS.sql"); const table = sql.slice(sql.indexOf("create table if not exists public.push_subscriptions"), sql.indexOf(");"));

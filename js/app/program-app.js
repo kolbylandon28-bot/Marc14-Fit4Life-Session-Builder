@@ -1733,7 +1733,7 @@ async function refreshTrainerAccountManager() {
 async function declineTrainerRequest(requestId,who) {
   if (window.fit4lifeCloudRole !== "owner") { showToast("Only an owner can decline a trainer request"); return false; }
   if (!requestId) { showToast("That request is missing its id and cannot be declined here"); return false; }
-  if (!window.confirm("Decline the trainer request from " + (who || "this person") + "? They keep their login but do not get trainer access.")) return false;
+  if (!window.confirm("Decline the trainer request from " + (who || "this person") + "? Their sign-in is deleted too, unless it is linked to a client or branch. This can't be undone.")) return false;
   if (typeof window.fit4lifeCloudRejectRegistration !== "function") { showToast("The secure connection is not ready yet"); return false; }
   const done = await window.fit4lifeCloudRejectRegistration(requestId,{ skipConfirm:true, kind:"trainer" });
   if (done) { await refreshTrainerAccessManager(); renderTrainerAttention(); }

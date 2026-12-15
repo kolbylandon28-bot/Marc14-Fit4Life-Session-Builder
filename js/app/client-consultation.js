@@ -375,6 +375,7 @@ async function persistClientConsultation(status) {
     if (pendingIndex >= 0) { const pendingAt = new Date().toISOString(); pendingProfiles[pendingIndex] = {...pendingProfiles[pendingIndex],consultation:{...pendingProfiles[pendingIndex].consultation,syncPending:true,updatedAt:pendingAt},updatedAt:pendingAt}; writeProfiles(pendingProfiles); }
     consultationSetAlert("Your answers are saved on this device, but they have not reached your coaching record yet. Check your connection and press Submit consultation again.",true); return false;
   }
+  if (typeof notifyEvent === "function" && window.fit4lifeCloudRole === "client" && data.lastClientSubmittedAt) notifyEvent("health",profile.id,data.lastClientSubmittedAt,profile.assignedTrainerId);
   clientConsultationRequiredMode = false; showToast("Trainer Consultation submitted"); openClientTab("home"); return true;
 }
 function saveClientConsultationDraft() { return persistClientConsultation("draft"); }
