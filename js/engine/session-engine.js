@@ -1049,13 +1049,17 @@ const LIMITATION_RULES = {
      sets. rirFloor holds effort at RPE 6 or easier. The LOAD is deliberately left
      alone: keeping weight on the bar is what protects muscle and bone, and dropping
      it is the usual mistake with this population. */
-  lowintensity:{demands:["impact","ballistic"],maxImpact:0,blockFinishers:true,rirFloor:4},
+  lowintensity:{demands:["impact","ballistic"],maxImpact:0,maxLoadClass:0,blockFinishers:true,rirFloor:4},
 };
 
 /* Every limitation a movement is actually unavailable for, from BOTH gates - the avoid
    list and the demand rules. The library page reported `avoid` alone, which is how a
    blanket deep_knee_flexion tag hid every squat, lunge and calf raise in the building
    from knee clients without showing up anywhere a trainer looks. */
+function groundImpactOf(exercise) {
+  const item = exercise || {};
+  return item.groundImpact != null ? Number(item.groundImpact) : Number(item.impact || 0);
+}
 function ruleDemandConflicts(rule,demands,exercise) {
   const hits = (rule.demands || []).filter((key) => demands.has(key));
   if (!rule.standingOnly) return hits;
@@ -1065,13 +1069,14 @@ function ruleDemandConflicts(rule,demands,exercise) {
 function exerciseBlockedLimitations(exercise) {
   const item = exercise || {};
   const demands = Array.isArray(item.demands) ? item.demands : [];
-  const impact = Number(item.impact || 0);
+  const impact = groundImpactOf(item), loadClass = Number(item.impact || 0);
   const out = new Set(Array.isArray(item.avoid) ? item.avoid.filter(Boolean) : []);
   Object.keys(LIMITATION_RULES).forEach((code) => {
     const rule = LIMITATION_RULES[code];
     if (rule.blockAll) return;
     if (ruleDemandConflicts(rule,new Set(demands),item).length) out.add(code);
     else if (rule.maxImpact != null && impact > rule.maxImpact) out.add(code);
+    else if (rule.maxLoadClass != null && loadClass > rule.maxLoadClass) out.add(code);
   });
   return [...out];
 }
@@ -1603,7 +1608,8 @@ function coachingLimitationIssues(exercise,spec) {
   limitations.forEach((tag) => {
     const rule = LIMITATION_RULES[tag]; if (!rule) return;
     const conflicts = ruleDemandConflicts(rule,demands,exercise);
-    const impactConflict = rule.maxImpact != null && Number(exercise && exercise.impact || 0) > Number(rule.maxImpact);
+    const impactConflict = (rule.maxImpact != null && groundImpactOf(exercise) > Number(rule.maxImpact))
+      || (rule.maxLoadClass != null && Number(exercise && exercise.impact || 0) > Number(rule.maxLoadClass));
     const finisherConflict = Boolean(rule.blockFinishers && exercise && exercise.finisher);
     if (!rule.blockAll && !conflicts.length && !impactConflict && !finisherConflict) return;
     const detail = conflicts.slice(0,2).map((key) => MOVEMENT_DEMAND_LABELS[key] || key).join(" / ");

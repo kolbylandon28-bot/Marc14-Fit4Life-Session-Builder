@@ -56,6 +56,16 @@ t("pregnancy keeps unloaded squats", allowed("pregnancy", ["Bodyweight squat","C
 t("pregnancy still blocks loaded squats", blocked("pregnancy", ["Barbell back squat","Goblet squat"]), []);
 t("rear delt work is not shoulder extension", allowed("shoulder", ["Rear delt fly","Band reverse fly"]), []);
 
+console.log("--- heavy lifts: load is not landing impact ---");
+const LIFTS = ["Barbell back squat","Conventional deadlift","Trap bar deadlift","Sumo deadlift"];
+t("avoid impact keeps squats and deadlifts", allowed("noimpact", LIFTS), []);
+t("ankle and foot keep them", allowed("ankle", LIFTS).concat(allowed("foot", LIFTS)), []);
+t("knee keeps deadlifts", allowed("knee", ["Conventional deadlift","Trap bar deadlift"]), []);
+t("knee still blocks deep barbell squats", blocked("knee", ["Barbell back squat"]), []);
+t("pregnancy and pelvic floor still block them", blocked("pregnancy", LIFTS).concat(blocked("pelvicfloor", LIFTS)), []);
+t("low intensity still blocks them", blocked("lowintensity", LIFTS), []);
+t("avoid impact still blocks jumping", blocked("noimpact", ["Box jump","Jump rope","Sprint"]), []);
+
 console.log("--- generation ---");
 const preg = eligible({ goal: "general", experience: 2, minutes: 60, injuries: ["pregnancy"], zones: null, soloDay: "trainer" }, 30);
 t("a pregnant client still has added movements to use", preg.filter((e) => e.draftFrom).length > 20, true);

@@ -1,5 +1,5 @@
-const CACHE_NAME = "fit4life-shell-2026-12-15-v260-library";
-const ASSET_VERSION = "20261215-v260-library";
+const CACHE_NAME = "fit4life-shell-2026-12-15-v261-safety";
+const ASSET_VERSION = "20261215-v261-safety";
 const SHELL = [
   "/",
   "/index.html",
